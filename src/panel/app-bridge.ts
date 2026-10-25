@@ -16,7 +16,7 @@
 // the line before it.
 // zod builds the schema below at import time: jitless first (zod-jitless.ts).
 import "./zod-jitless.js";
-import { appToPanel, type AppToPanel } from "../contract-v2.js";
+import { appToPanel, type AppToPanel } from "../contract-app.js";
 import type { Logger } from "./transport.js";
 
 export interface AppMessage {

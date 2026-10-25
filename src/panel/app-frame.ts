@@ -102,7 +102,7 @@ export function mountAppFrame(
   // Before the iframe exists no message can be the app's: `frame: null` drops (and counts) it.
   win?.addEventListener("message", (event) => {
     const message = acceptAppMessage(event, { frame: frame?.contentWindow, appOrigin }, log);
-    if (message !== null) {
+    if (message?.kind === "app_location") {
       showLocation(message.href, message.title);
     }
   });

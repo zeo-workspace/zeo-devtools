@@ -1,7 +1,7 @@
 // The v2 additions for the devtools panel (story 055, design.md §A5 and §Data Models "Wire
 // additions"): the dev-server and panel identities, `create_thread`, `created`, `project_open`,
 // `project_closed`, the new error codes, what a panel page may ask for (`panelClientMsg`) and
-// what the app inside the iframe may tell it (`appToPanel`).
+// what the app inside the iframe may tell it (`appToPanel`, in contract-app.ts since story 054).
 //
 // Zeo's Rust side is the reference: `devtools_bridge::channel` (`check_root`, `is_local_http_url`)
 // and `agent_ui::browser_wire` (`ClientInfo`, `ClientMsg`, `ServerMsg`, `ChannelError`). Both read
@@ -13,6 +13,8 @@
 // This module is imported by the panel page and the app bridge as well as by the plugin, so it
 // uses no Node API.
 import { z } from "zod";
+import { APP_KINDS, appToPanel, type AppToPanel } from "./contract-app.js";
+import { maxCodePoints, utf8Len, wellFormed } from "./contract-text.js";
 
 // ---------------------------------------------------------------------------------------------
 // Limits — each one Rust's constant of the same name
@@ -28,11 +30,6 @@ export const MAX_ID_CHARS = 64;
 export const MAX_TEXT_CHARS = 100_000;
 /** The hosts a dev server's URLs may name, compared ASCII-case-insensitively. */
 export const LOCAL_URL_HOSTS = ["localhost", "127.0.0.1", "[::1]"] as const;
-
-/** An `app_location`'s `href`, in UTF-8 bytes; the app bridge drops a longer one. */
-export const MAX_APP_HREF_BYTES = 2048;
-/** An `app_location`'s `title`, in code points; the app bridge cuts a longer one. */
-export const MAX_APP_TITLE_CHARS = 512;
 
 // ---------------------------------------------------------------------------------------------
 // Errors and results
@@ -66,23 +63,7 @@ export type Result<T, E = ChannelError> =
   { ok: true; value: T } | { ok: false; error: E; message: string };
 
 // ---------------------------------------------------------------------------------------------
-// String measures and the raw-string rules
-
-const encoder = new TextEncoder();
-const utf8Len = (s: string): number => encoder.encode(s).length;
-
-/** Unicode code points, the unit Rust counts as `char`. */
-const codePoints = (s: string): number => [...s].length;
-
-/**
- * A string Zeo can decode: no lone UTF-16 surrogate. `JSON.stringify` writes one as a `\uD800`
- * escape, which serde_json refuses, so Zeo would answer the whole message `bad_request`.
- */
-const text = () =>
-  z.string().refine((s) => s.isWellFormed(), { message: "contains a lone UTF-16 surrogate" });
-
-const maxChars = (max: number) =>
-  text().refine((s) => codePoints(s) <= max, { message: `longer than ${max} characters` });
+// The raw-string rules
 
 /** ASCII-only lowercase, as Rust's `eq_ignore_ascii_case`: no Unicode case mapping. */
 const asciiLower = (s: string): string => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
@@ -135,15 +116,15 @@ export function isLocalHttpUrl(url: string): boolean {
   return value >= 1 && value <= 65535 && (LOCAL_URL_HOSTS as readonly string[]).includes(host);
 }
 
-const root = text().refine(isAbsoluteRoot, {
+const root = wellFormed().refine(isAbsoluteRoot, {
   message: `root is an absolute path <= ${MAX_ROOT_BYTES} bytes`,
 });
 
-const localUrl = text().refine(isLocalHttpUrl, {
+const localUrl = wellFormed().refine(isLocalHttpUrl, {
   message: `http:// on localhost, 127.0.0.1 or [::1] with a port, no userinfo, query or fragment, <= ${MAX_LOCAL_URL_BYTES} bytes`,
 });
 
-const requestId = maxChars(MAX_ID_CHARS);
+const requestId = maxCodePoints(MAX_ID_CHARS);
 const v2 = z.literal(PROTOCOL_VERSION);
 
 // ---------------------------------------------------------------------------------------------
@@ -179,8 +160,8 @@ export const helloExtension = z.strictObject({
   client: z.strictObject({
     kind: z.literal("extension").optional(),
     browser: z.enum(["chrome", "chromium", "firefox", "unknown"]),
-    extension_id: text(),
-    extension_version: text(),
+    extension_id: wellFormed(),
+    extension_version: wellFormed(),
   }),
 });
 export type HelloExtension = z.infer<typeof helloExtension>;
@@ -232,8 +213,8 @@ const panelSchemas = {
     .strictObject({
       ...panelEnvelope,
       kind: z.literal("subscribe"),
-      thread_id: text().optional(),
-      target: z.strictObject({ thread_id: text() }).optional(),
+      thread_id: wellFormed().optional(),
+      target: z.strictObject({ thread_id: wellFormed() }).optional(),
     })
     .refine((m) => (m.thread_id === undefined) !== (m.target === undefined), {
       message: "subscribe names its thread as thread_id or target.thread_id, exactly one",
@@ -241,7 +222,7 @@ const panelSchemas = {
   send: z.strictObject({
     ...panelEnvelope,
     kind: z.literal("send"),
-    text: maxChars(MAX_TEXT_CHARS),
+    text: maxCodePoints(MAX_TEXT_CHARS),
     // The panel attaches nothing in this story; element and image attachments arrive with the
     // selection stories (054, 056, 057), which widen this.
     attachments: z.tuple([]),
@@ -250,8 +231,8 @@ const panelSchemas = {
   authorize: z.strictObject({
     ...panelEnvelope,
     kind: z.literal("authorize"),
-    request_id: text(),
-    option_id: text(),
+    request_id: wellFormed(),
+    option_id: wellFormed(),
   }),
 };
 
@@ -336,27 +317,15 @@ export type ServerMsgV2<K extends ServerKindV2 = ServerKindV2> = Extract<
 >;
 
 // ---------------------------------------------------------------------------------------------
-// App → panel (postMessage from the app bridge) — data only (R3.5, R3.6)
+// App → panel — moved to contract-app.ts (story 054) and re-exported for story 055's imports
 
-const appHref = text()
-  .refine((h) => utf8Len(h) <= MAX_APP_HREF_BYTES, {
-    message: `href longer than ${MAX_APP_HREF_BYTES} bytes`,
-  })
-  .refine((h) => /^https?:\/\//i.test(h), { message: "href is http: or https:" });
-
-const appSchemas = {
-  /** Where the app is, so the panel can show it. */
-  app_location: z.strictObject({
-    kind: z.literal("app_location"),
-    href: appHref,
-    title: maxChars(MAX_APP_TITLE_CHARS),
-  }),
-};
-
-/** No kind here maps to a thread action, and none ever may (R3.6). */
-export const appToPanel = z.discriminatedUnion("kind", [appSchemas.app_location]);
-export type AppKind = keyof typeof appSchemas;
-export type AppToPanel = z.infer<typeof appToPanel>;
+export {
+  appToPanel,
+  MAX_APP_HREF_BYTES,
+  MAX_APP_TITLE_CHARS,
+  type AppKind,
+  type AppToPanel,
+} from "./contract-app.js";
 
 // ---------------------------------------------------------------------------------------------
 // Parsing
@@ -450,5 +419,5 @@ export function parseServerV2(raw: unknown): Result<ServerMsgV2> {
 
 /** Validates a `postMessage` payload from the app bridge. */
 export function parseAppToPanel(raw: unknown): Result<AppToPanel> {
-  return parseMessage(raw, Object.keys(appSchemas), appToPanel, false);
+  return parseMessage(raw, APP_KINDS, appToPanel, false);
 }

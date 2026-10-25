@@ -1,0 +1,14 @@
+{
+  "kind": "element_selected",
+  "mode": "comment",
+  "element": {
+    "src": "src/App.tsx:3:1-9",
+    "tag": "div",
+    "rect": {
+      "x": 0,
+      "y": 0,
+      "width": 0,
+      "height": 0
+    }
+  }
+}

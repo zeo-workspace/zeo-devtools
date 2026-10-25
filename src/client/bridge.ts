@@ -21,7 +21,7 @@ import {
   MAX_APP_HREF_BYTES,
   MAX_APP_TITLE_CHARS,
   type AppToPanel,
-} from "../contract-v2.js";
+} from "../contract-app.js";
 
 export interface BridgeOptions {
   /** The panel page's origin, `http://<host>:<panelPort>`; the only target of every post. */
@@ -44,13 +44,13 @@ type BridgeHost = typeof globalThis & { [BRIDGE_KEY]?: Bridge };
 const encoder = new TextEncoder();
 
 /** The current location as the panel accepts it, or `null` when it cannot be sent. */
-export function currentLocation(): AppToPanel | null {
+export function currentLocation(): AppToPanel<"app_location"> | null {
   const href = location.href;
   if (!/^https?:\/\//i.test(href) || encoder.encode(href).length > MAX_APP_HREF_BYTES) {
     return null;
   }
   const title = [...document.title.toWellFormed()].slice(0, MAX_APP_TITLE_CHARS).join("");
-  const message: AppToPanel = { kind: "app_location", href, title };
+  const message: AppToPanel<"app_location"> = { kind: "app_location", href, title };
   return appToPanel.safeParse(message).success ? message : null;
 }
 
