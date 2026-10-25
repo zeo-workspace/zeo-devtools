@@ -86,7 +86,7 @@ export function viteAtLeast(found: string, required: string): boolean {
 }
 
 /** A client module next to this file: `.js` once built, `.ts` when run from source. */
-function clientModule(name: "index" | "bridge"): string {
+function clientModule(name: "index" | "entry"): string {
   const here = dirname(fileURLToPath(import.meta.url));
   const built = resolvePath(here, `client/${name}.js`);
   return existsSync(built) ? built : resolvePath(here, `client/${name}.ts`);
@@ -519,11 +519,7 @@ export function zeo(options?: ZeoPluginOptions): Plugin[] {
       if (id !== CLIENT_ID) {
         return null;
       }
-      const lines = [
-        `import { mount } from ${JSON.stringify(clientEntry())};`,
-        `mount(${JSON.stringify(clientOptions)});`,
-      ];
-      // Story 055: the app bridge (design.md §A4), only when a panel runs, and told its origin.
+      // Story 055's app bridge and story 054's overlay run only with a panel, told its origin.
       let timer: ReturnType<typeof setTimeout> | undefined;
       const origin = await Promise.race([
         panelOrigin,
@@ -531,13 +527,11 @@ export function zeo(options?: ZeoPluginOptions): Plugin[] {
           timer = setTimeout(() => resolve(undefined), PANEL_ORIGIN_WAIT_MS);
         }),
       ]).finally(() => clearTimeout(timer));
-      if (origin !== undefined) {
-        lines.push(
-          `import { startBridge } from ${JSON.stringify(clientModule("bridge"))};`,
-          `startBridge(${JSON.stringify({ panelOrigin: origin })});`,
-        );
-      }
-      return lines.join("\n");
+      const start = { client: clientOptions, ...(origin && { panelOrigin: origin }) };
+      return [
+        `import { start } from ${JSON.stringify(clientModule("entry"))};`,
+        `start(${JSON.stringify(start)});`,
+      ].join("\n");
     },
     transformIndexHtml() {
       if (!relayEnabled) {

@@ -55,7 +55,7 @@ export function currentLocation(): AppToPanel<"app_location"> | null {
 }
 
 /** Whether this page runs inside a frame (the panel's iframe, when the bridge is wanted). */
-function framed(): boolean {
+export function framed(): boolean {
   try {
     return window.parent !== window;
   } catch {

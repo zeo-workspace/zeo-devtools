@@ -7,6 +7,9 @@
 //   - with the panel: the module starts the bridge, and its `panelOrigin` is exactly the origin
 //     of the panel URL the plugin announced — so the bridge never posts to `*`;
 //   - with `panel: false`: no bridge at all, while the picker is still mounted.
+// Story 054, task 2.4: the module now imports one entry (src/client/entry.ts) and calls
+// `start({ client, panelOrigin })` once; the entry starts the bridge and picks overlay or picker,
+// so the panel's origin is read from that call (test surface adjusted, assertions unchanged).
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createServer, type Logger, type ViteDevServer } from "vite";
@@ -44,10 +47,16 @@ async function dev(options?: Parameters<typeof zeo>[0]) {
   return server;
 }
 
-/** The `startBridge(...)` argument in the served client module, or `undefined`. */
+/** The `panelOrigin` the served client module passes to `start(...)`, as the bridge's argument. */
 const bridgeArg = (code: string): { panelOrigin?: string } | undefined => {
-  const m = code.match(/startBridge\((\{[^)]*\})\)/);
-  return m ? (JSON.parse(m[1]!) as { panelOrigin?: string }) : undefined;
+  const m = code.match(/\bstart\((\{.*\})\);/);
+  const arg = m ? (JSON.parse(m[1]!) as { panelOrigin?: string }) : undefined;
+  return arg?.panelOrigin === undefined ? undefined : { panelOrigin: arg.panelOrigin };
+};
+/** Story 054: one import of the entry and one `start(...)` call, whatever else runs. */
+const startsOnce = (code: string) => {
+  expect(code.match(/\bstart\(/g) ?? []).toHaveLength(1);
+  expect(code).toMatch(/import \{ start \} from "[^"]*client\/entry\.(ts|js)"/);
 };
 
 beforeAll(async () => {
@@ -72,7 +81,7 @@ describe("app bridge injection (A4)", () => {
     const panelUrl = (conn.hello!.client as Record<string, string>).panel_url!;
     const result = await server.transformRequest(CLIENT);
     const code = result?.code ?? "";
-    expect(code).toMatch(/\bmount\(/);
+    startsOnce(code);
     expect(bridgeArg(code)).toEqual({ panelOrigin: new URL(panelUrl).origin });
   });
 
@@ -80,7 +89,8 @@ describe("app bridge injection (A4)", () => {
     const server = await dev({ panel: false });
     const result = await server.transformRequest(CLIENT);
     const code = result?.code ?? "";
-    expect(code).toMatch(/\bmount\(/);
-    expect(code).not.toContain("startBridge");
+    startsOnce(code);
+    expect(bridgeArg(code)).toBeUndefined();
+    expect(code).toContain('"client":{');
   });
 });
