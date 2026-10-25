@@ -31,6 +31,16 @@ export const TEXT = {
   appFrameTitle: "The app",
   openedByPage:
     "This devtools panel was opened by another page, so it does not connect. Open it from Zeo instead.",
+  // Story 054: the mode switcher and the page overlay's states (R1, R4.5, R5.6).
+  modeSwitchLabel: "Panel mode",
+  modeInteract: "Interact",
+  modeEdit: "Edit",
+  modeComment: "Comment",
+  overlayWaiting: "Waiting for the page overlay…",
+  overlayMissing: "The page overlay did not load. Is zeo() in this app's Vite or Astro config?",
+  overlayNoAnswer: "The page overlay did not answer.",
+  selectedPrefix: "Selected: ",
+  overlayProtocol: "The page overlay is from another zeo-devtools version. Restart the dev server.",
   messageLabel: "Message to the agent",
   messagePlaceholder: "Message the agent — Enter sends, Shift+Enter adds a line",
 } as const;

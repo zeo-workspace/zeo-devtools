@@ -3,14 +3,16 @@
 // the page's CSP allows no inline script, no inline style and no eval.
 //
 // It mounts on import into `#app`: the workbench (thread panel left, app right, a divider between
-// them), the app's sandboxed iframe, the thread view, and one panel on the panel server, whose
-// event stream drives the view.
+// them), the app's sandboxed iframe with the mode switcher in its bar (story 054), the thread
+// view, and one panel on the panel server, whose event stream drives the view. The mode is not
+// stored: every load starts in Interact (R1.9).
 // The first import turns zod's JIT off before any schema exists (see zod-jitless.ts).
 import "./zod-jitless.js";
 import { mountAppFrame } from "./app-frame.js";
 import { takeBinding } from "./binding.js";
 import { mountWorkbench } from "./layout.js";
 import { PanelLink } from "./link.js";
+import { OverlayLink } from "./overlay-link.js";
 import { TEXT } from "./text.js";
 import { errorName, type Logger } from "./transport.js";
 import { PanelView } from "./view.js";
@@ -19,7 +21,8 @@ const log: Logger = console;
 
 function mount(root: HTMLElement): void {
   const { panel, app } = mountWorkbench(root);
-  mountAppFrame(app, { log, pageOrigin: window.location.origin });
+  const frame = mountAppFrame(app, { log, pageOrigin: window.location.origin });
+  const overlay = new OverlayLink({ frame, log });
 
   const storage = window.sessionStorage;
   const boundThread = takeBinding(window, storage);
@@ -27,8 +30,20 @@ function mount(root: HTMLElement): void {
   const link = new PanelLink(
     {
       onEvent: (event) => view?.onEvent(event),
-      onReady: () => view?.onReady(),
-      onDown: (reason) => view?.onDown(reason),
+      onReady: () => {
+        overlay.serverBack();
+        view?.onReady();
+      },
+      onDown: (reason) => {
+        // Only the panel's own server stopping turns the switcher off; Zeo away does not (R1.8).
+        if (reason === "server_stopped") {
+          overlay.serverStopped();
+        } else {
+          // The server answered the probe (Zeo is what is away), so it is back if it had stopped.
+          overlay.serverBack();
+        }
+        view?.onDown(reason);
+      },
     },
     log,
   );

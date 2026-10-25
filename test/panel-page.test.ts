@@ -11,6 +11,7 @@ import { Buffer } from "node:buffer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withAppUrl } from "../src/panel-server.js";
 import { mountAppFrame } from "../src/panel/app-frame.js";
+import { mountPanel, unmountPanel } from "./helpers/panel-harness.js";
 
 const APP_URL = "http://localhost:5173/";
 const SLOT = '<meta name="zeo-app-url" content="" />';
@@ -91,5 +92,46 @@ describe("the app pane reads the page's app URL", () => {
     expect(app.frame()).toBeNull();
     await vi.waitFor(() => expect(app.frame()?.getAttribute("src")).toBe(APP_URL));
     expect(fetch).toHaveBeenCalledWith("/api/config");
+  });
+});
+
+// Story 054, task 3.4 — the switcher on every panel page (R1.1, R1.9).
+describe("the mode switcher on the panel page (story 054)", () => {
+  const radios = () => [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+  const radio = (name: string) => radios().find((r) => r.textContent === name)!;
+
+  afterEach(() => {
+    window.dispatchEvent(new Event("pagehide"));
+    unmountPanel();
+  });
+
+  it("hostile: after choosing Edit, a fresh mount starts in Interact and nothing is stored (R1.9)", async () => {
+    localStorage.clear();
+    await mountPanel();
+    const frame = document.querySelector("iframe")!;
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { kind: "overlay_ready", protocol: 1, modes: ["interact", "edit", "comment"] },
+        origin: "http://localhost:5173",
+        source: frame.contentWindow,
+      }),
+    );
+    radio("Edit").click();
+    expect(radio("Edit").getAttribute("aria-checked")).toBe("true");
+    window.dispatchEvent(new Event("pagehide"));
+    unmountPanel();
+    await mountPanel();
+    expect(radio("Interact").getAttribute("aria-checked")).toBe("true");
+    expect(localStorage.length).toBe(0);
+    const keys = Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i));
+    expect(keys.filter((k) => k !== "boundThread")).toEqual([]);
+  });
+
+  it("the switcher sits in the App pane's bar with Interact checked (R1.1)", async () => {
+    await mountPanel();
+    const group = document.querySelector('[role="radiogroup"]');
+    expect(group?.closest(".app-bar")?.closest('[aria-label="App"]')).toBeTruthy();
+    expect(radios().map((r) => r.textContent)).toEqual(["Interact", "Edit", "Comment"]);
+    expect(radio("Interact").getAttribute("aria-checked")).toBe("true");
   });
 });

@@ -15,9 +15,14 @@
 // - The app tells the panel its location through `app_location` (src/client/bridge.ts); each
 //   message passes `acceptAppMessage` (app-bridge.ts) or is dropped. Nothing the app sends
 //   reaches the thread (R3.6). Reloading the app is the dev server's HMR, never the panel (R6.7).
+// - Story 054: the frame is also the panel's channel to the page overlay. `post` sends a
+//   `panelToApp` message to the app's origin, never `*`; `onMessage` hears every app message
+//   `acceptAppMessage` let through — the same three checks for the new kinds (R5.3); `onLoad`
+//   reports each load of the iframe; `bar()` is where the switcher and the selection line go.
 // zod builds the schema below at import time: jitless first (zod-jitless.ts).
 import "./zod-jitless.js";
 import { z } from "zod";
+import { panelToApp, type AppToPanel, type PanelToApp } from "../contract-app.js";
 import { isLocalHttpUrl } from "../contract-v2.js";
 import { acceptAppMessage } from "./app-bridge.js";
 import { retryDelay } from "./link.js";
@@ -62,6 +67,14 @@ async function readAppUrl(log: Logger): Promise<string | null> {
 export interface AppFrame {
   /** The iframe, once created; `null` while waiting or when G13 refused it. */
   frame(): HTMLIFrameElement | null;
+  /** Posts `message` to the app; `false` when refused, before the iframe, or when it failed. */
+  post(message: PanelToApp): boolean;
+  /** Called with each app message that passed `acceptAppMessage`. */
+  onMessage(listener: (message: AppToPanel) => void): void;
+  /** Called on every `load` of the iframe — its first, a reload, a navigation. */
+  onLoad(listener: () => void): void;
+  /** The strip above the iframe. */
+  bar(): HTMLElement;
 }
 
 /**
@@ -92,6 +105,8 @@ export function mountAppFrame(
 
   let frame: HTMLIFrameElement | null = null;
   let appOrigin = "";
+  const messageListeners: Array<(message: AppToPanel) => void> = [];
+  const loadListeners: Array<() => void> = [];
 
   const showLocation = (href: string, title: string) => {
     bar.hidden = false;
@@ -104,6 +119,11 @@ export function mountAppFrame(
     const message = acceptAppMessage(event, { frame: frame?.contentWindow, appOrigin }, log);
     if (message?.kind === "app_location") {
       showLocation(message.href, message.title);
+    }
+    if (message !== null) {
+      for (const listener of messageListeners) {
+        listener(message);
+      }
     }
   });
 
@@ -121,6 +141,11 @@ export function mountAppFrame(
     iframe.setAttribute("sandbox", APP_SANDBOX);
     iframe.title = TEXT.appFrameTitle;
     iframe.src = appUrl;
+    iframe.addEventListener("load", () => {
+      for (const listener of loadListeners) {
+        listener();
+      }
+    });
     frame = iframe;
     showLocation(appUrl, "");
     notice.remove();
@@ -147,5 +172,25 @@ export function mountAppFrame(
     void load();
   }
 
-  return { frame: () => frame };
+  const post = (message: PanelToApp): boolean => {
+    try {
+      const target = frame?.contentWindow;
+      if (target === null || target === undefined || !panelToApp.safeParse(message).success) {
+        return false;
+      }
+      target.postMessage(message, appOrigin);
+      return true;
+    } catch (err) {
+      log.warn({ event: "panel_app_post_failed", error: errorName(err) });
+      return false;
+    }
+  };
+
+  return {
+    frame: () => frame,
+    post,
+    onMessage: (listener) => void messageListeners.push(listener),
+    onLoad: (listener) => void loadListeners.push(listener),
+    bar: () => bar,
+  };
 }

@@ -284,3 +284,44 @@ describe("the server comes back", () => {
     expect(disabled(button(/^send$/i))).toBe(false);
   });
 });
+
+// ---- story 054, task 3.4: the mode switcher follows the panel server, not Zeo (R1.8) -----------
+
+describe("the mode switcher when the server stops (story 054, R1.8)", () => {
+  const radios = () => [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+  const radio = (name: string) => radios().find((r) => r.textContent === name)!;
+  const ready = () => {
+    const frame = document.querySelector("iframe")!;
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { kind: "overlay_ready", protocol: 1, modes: ["interact", "edit", "comment"] },
+        origin: "http://localhost:5173",
+        source: frame.contentWindow,
+      }),
+    );
+  };
+
+  it("hostile: Zeo unreachable while the dev server answers does NOT disable the switcher (R3.9)", async () => {
+    const { h, origin } = await boundWithDraft();
+    ready();
+    h.panelsStatus = 503;
+    h.es().fail();
+    await vi.waitFor(() => expect(origin.probes.length).toBeGreaterThanOrEqual(1), {
+      timeout: 3000,
+    });
+    await vi.waitFor(() => expect(text()).toContain(UNREACHABLE), { timeout: 3000 });
+    expect(radios().some((r) => r.disabled)).toBe(false);
+  });
+
+  it("the panel server stopping selects Interact and disables all three options", async () => {
+    const { h, origin } = await boundWithDraft();
+    ready();
+    radio("Edit").click();
+    expect(radio("Edit").getAttribute("aria-checked")).toBe("true");
+    origin.mode = "down";
+    h.es().fail();
+    await vi.waitFor(() => expect(text()).toContain(STOPPED), { timeout: 3000 });
+    expect(radio("Interact").getAttribute("aria-checked")).toBe("true");
+    expect(radios().every((r) => r.disabled)).toBe(true);
+  });
+});
