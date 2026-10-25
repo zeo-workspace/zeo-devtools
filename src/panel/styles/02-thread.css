@@ -1,0 +1,287 @@
+/* ---------------------------------------------------------------- controls */
+
+button,
+textarea,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+/* The transparent outline is what forced-colors mode paints as the ring. */
+:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--ring);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--ink-3);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn-primary:hover:not(:disabled) {
+  border-color: var(--accent);
+  filter: brightness(1.08);
+}
+
+.btn-quiet {
+  background: transparent;
+}
+
+.btn-allow {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.btn-reject {
+  color: var(--ink-2);
+}
+
+/* ---------------------------------------------------------------- header */
+
+.hdr {
+  padding: 14px 16px 11px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--rule);
+}
+
+.hdr-title {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hdr-meta {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hdr-meta:empty {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- banner */
+
+.banner {
+  margin: 10px 12px 0;
+  padding: 9px 12px;
+  border: 1px solid var(--rule-strong);
+  border-left: 3px solid var(--ink-3);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 13px;
+}
+
+.banner p {
+  margin: 0;
+}
+
+.banner[data-tone="warn"] {
+  border-left-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.banner[data-tone="error"] {
+  border-left-color: var(--bad);
+  background: var(--bad-soft);
+}
+
+/* ---------------------------------------------------------------- transcript */
+
+/* The scrolling middle of the thread pane: the picker, or the transcript. */
+.body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.transcript {
+  padding: 6px 16px 12px;
+}
+
+/* ---------------------------------------------------------------- thread picker */
+
+.picker {
+  padding: 18px 16px 16px;
+}
+
+.picker-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.picker-heading {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 600;
+  font-style: italic;
+}
+
+.thread-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thread-row {
+  border-bottom: 1px solid var(--rule);
+}
+
+.thread-choose {
+  display: grid;
+  gap: 1px;
+  width: 100%;
+  padding: 9px 8px 9px 12px;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.thread-choose:hover:not(:disabled) {
+  border-left-color: var(--accent);
+  background: var(--panel);
+}
+
+.thread-choose:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.thread-title {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-meta {
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.picker-empty {
+  margin: 24px 0;
+  color: var(--ink-3);
+  font-family: var(--serif);
+  font-size: 15px;
+  font-style: italic;
+  text-align: center;
+}
+
+.earlier {
+  margin: 8px 0 4px;
+  color: var(--ink-3);
+  font-size: 12px;
+  text-align: center;
+}
+
+.entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+  animation: entry-in 180ms ease-out both;
+}
+
+.entry:last-child {
+  border-bottom: 0;
+}
+
+/* A slide, not a fade: a fading entry is text below 4.5:1 contrast for as long as it fades, and a
+   streamed reply arrives one entry at a time. */
+@keyframes entry-in {
+  from {
+    transform: translateY(3px);
+  }
+}
+
+.entry-user {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 0;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--user);
+}
+
+.entry-note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.entry-question .entry-note {
+  color: var(--accent);
+  font-style: normal;
+  font-weight: 500;
+}
+
+.entry-compaction .entry-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.entry-compaction .entry-note::before,
+.entry-compaction .entry-note::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--rule-strong);
+}

@@ -3,7 +3,8 @@
 // option only; the arrow keys move to the next enabled option, wrapping, and select it; Space
 // selects the focused one. A disabled option is skipped and never checked. Which mode is checked
 // and which are enabled is overlay-link.ts's decision, given through `render`; a choice only
-// reports itself through `onChoose`. Styles live in style.css: the page's CSP refuses inline style.
+// reports itself through `onChoose`. Styles live in styles/, built into the one style.css: the
+// page's CSP refuses inline style.
 import { PANEL_MODES, type PanelMode } from "../contract-app.js";
 import { TEXT } from "./text.js";
 

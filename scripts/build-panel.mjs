@@ -4,7 +4,8 @@
 //
 //   dist/panel/index.html                the page (served at `/` by panel-server.ts)
 //   dist/panel/assets/main.js (+ .map)   the bundle, an external module script (CSP: no inline)
-//   dist/panel/assets/style.css          the page's one stylesheet
+//   dist/panel/assets/style.css          the page's one stylesheet, assembled from the ordered parts
+//                                        under src/panel/styles/ (scripts/panel-stylesheet.mjs)
 //   dist/panel/THIRD_PARTY_LICENSES.txt  the licenses of every bundled package (not served)
 //
 // Exits non-zero, naming the step and the path, on any failure.
@@ -12,6 +13,7 @@ import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promi
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { assembleStylesheet } from "./panel-stylesheet.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(ROOT, "src", "panel");
@@ -96,9 +98,10 @@ async function main() {
   await step("copying", join(SRC, "index.html"), () =>
     copyFile(join(SRC, "index.html"), join(OUT, "index.html")),
   );
-  await step("copying", join(SRC, "style.css"), () =>
-    copyFile(join(SRC, "style.css"), join(ASSETS, "style.css")),
+  const css = await step("assembling", join(SRC, "styles"), () =>
+    assembleStylesheet(join(SRC, "styles")),
   );
+  await step("writing", join(ASSETS, "style.css"), () => writeFile(join(ASSETS, "style.css"), css));
 
   const packages = bundledPackages(Object.keys(result.metafile.inputs));
   const notice = await licenseNotice(packages);
