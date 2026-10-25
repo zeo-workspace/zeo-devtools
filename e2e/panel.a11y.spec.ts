@@ -127,6 +127,9 @@ test("hostile: every control is reachable with Tab", async ({ page, browserName 
         (el) => (el as HTMLElement).offsetParent !== null && !(el as HTMLButtonElement).disabled,
       )
       .filter((el) => !el.closest("iframe"))
+      // Story 054: a radio group is one tab stop (WAI-ARIA APG, roving tabindex) — Tab reaches its
+      // checked option and the arrows the others, which e2e/panel.modes.a11y.spec.ts proves.
+      .filter((el) => el.getAttribute("role") !== "radio" || el.getAttribute("tabindex") === "0")
       .map((el) => (el.getAttribute("aria-label") ?? el.textContent ?? el.tagName).trim()),
   );
   expect(wanted.length).toBeGreaterThan(0);
