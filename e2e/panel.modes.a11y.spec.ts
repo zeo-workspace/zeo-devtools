@@ -1,4 +1,4 @@
-// Story 054, task 4.3 (Q17) — accessibility of the mode switcher in Chromium and Firefox: an axe
+// Story 054, task 4.3 (Q17) — accessibility of the mode switcher in Chromium: an axe
 // run reports no serious or critical violation with the switcher present (waiting, ready, and
 // Edit with a selection shown), and the switcher is operable by keyboard alone as a WAI-ARIA radio
 // group (R1.3): Tab reaches it on the checked option, the arrow keys move AND select, wrapping at
@@ -185,6 +185,9 @@ test("hostile: keyboard alone — one tab stop, arrows move and select and wrap"
   }
 
   // A keyboard choice is a real one: the app is now in Edit and keeps the click.
+  // Setup (fix round 1, 6.4): five panel_mode posts are still travelling; a click before the last
+  // one lands in the previous mode and its selection is dropped as stale (4 of 10 repeats).
+  await page.waitForTimeout(300);
   await frame.locator("#save").click({ force: true });
   await expect(page.getByText(/^Selected: /)).toBeVisible();
   await expect(frame.locator("#clicks")).toHaveText("0");

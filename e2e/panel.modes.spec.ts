@@ -1,4 +1,4 @@
-// Story 054, task 4.1 — E2E: panel modes in real Chromium and Firefox (both Playwright projects),
+// Story 054, task 4.1 — E2E: panel modes in real Chromium (the `chromium` Playwright project),
 // against the v2 fake Zeo (test/helpers/fake-zeo-v2.ts), with the fixture app
 // (`test/fixtures/app`) served by an in-process `vite dev` running `zeo()` and framed by the panel.
 // Requirements: R1.1, R1.2, R1.6, R2.1, R2.2, R2.3, R3.1, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6,

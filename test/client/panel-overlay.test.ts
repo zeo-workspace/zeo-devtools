@@ -227,16 +227,25 @@ describe("tech review of 2.3 (R4.2, R3.1)", () => {
   });
 
   it("hostile: the no-source notice does not stay over the page in Interact", () => {
+    // The page cannot read a closed root, so the test keeps the one the layer attaches: without
+    // it, this test passed with the hush() fix reverted (fix round 1, 6.3).
+    const roots: ShadowRoot[] = [];
+    const attach = Element.prototype.attachShadow;
+    vi.spyOn(Element.prototype, "attachShadow").mockImplementation(function (
+      this: Element,
+      init: ShadowRootInit,
+    ) {
+      const root = attach.call(this, init);
+      roots.push(root);
+      return root;
+    });
     mode("edit");
     realClick(byId("banner"));
+    const toast = roots[0]?.querySelector<HTMLElement>(".toast");
+    expect(toast?.style.display, "the notice is shown in Edit").toBe("block");
     mode("interact");
-    const host = [...document.documentElement.children].find(
-      (n) => n !== document.head && n !== document.body,
-    );
-    expect(host, "the layer was drawn in Edit").toBeTruthy();
-    // The closed root cannot be read from the page; what it shows is proved by layer.test.ts's
-    // `hush`, and here by the overlay calling it: no visible notice element is left reachable.
     expect(of("mode_applied").at(-1)).toEqual({ kind: "mode_applied", mode: "interact" });
+    expect(toast?.style.display, "the notice is gone in Interact").toBe("none");
   });
 
   it("a selected element the app re-renders away clears the selection on both sides", () => {

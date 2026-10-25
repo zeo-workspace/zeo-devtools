@@ -1,6 +1,6 @@
 // Story 054, task 4.2 — E2E: the panel modes against a hostile app, a missing overlay, an overlay
 // from another version, an overlay that never answers, and a dev server that stops — in real
-// Chromium and Firefox, against the v2 fake Zeo and the fixture app served by an in-process
+// Chromium, against the v2 fake Zeo and the fixture app served by an in-process
 // `vite dev` running `zeo()`. Requirements: R1.4, R1.5, R1.7, R1.8, R4.5, R4.9, R5.3, R5.4, R5.6,
 // R5.7, R5.8, R6.1, R6.2 (Q13) and the success metric "no message an app script can post changes
 // the panel's thread".

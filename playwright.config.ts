@@ -30,6 +30,10 @@ export default defineConfig({
     {
       name: "firefox",
       use: { ...devices["Desktop Firefox"] },
+      // Story 054's panel-mode specs run in Chromium only: Firefox is discontinued for the browser
+      // tooling (operator decision, 2026-10-25). The project itself, 033's degradation test and
+      // 055's panel suites stay until the Firefox-removal story.
+      testIgnore: /panel\.modes.*\.spec\.ts$/,
     },
   ],
 });
