@@ -1,0 +1,7 @@
+# Dated holds for advisories whose fixed release is younger than .npmrc's min-release-age=7.
+# An entry stops filtering on its own at `ignoreUntil` (osv-scanner then reports the ID again and
+# prints "unused ignores"), so a hold can never outlive its reason. Story 060.
+[[IgnoredVulns]]
+id = "GHSA-834v-8h66-3h79"
+ignoreUntil = 2026-10-27T18:06:00Z
+reason = "happy-dom 21.0.4 (published 2026-10-20T18:05Z) clears .npmrc min-release-age=7 on 2026-10-27; vitest environment only, runs this repository's own fixtures; not shipped"
