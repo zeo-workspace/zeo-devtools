@@ -285,6 +285,30 @@ extension it loads.
   move it by 2 %, Page Up and Page Down by 10 %, Home and End to the limits.
 - Above the frame, a strip shows the app's current title and address, as the app reports them.
 
+### Panel modes
+
+The strip above the app holds a switcher with three modes. It is a radio group: Tab reaches it,
+the arrow keys move and select.
+
+- **Interact** — the app works as usual. The panel cancels no event and draws nothing over it.
+  Every panel load starts here; the mode is not remembered.
+- **Edit** and **Comment** — a click selects an element instead of reaching the app. The tagged
+  element under the pointer is highlighted with its component and `file:line`; a click selects it
+  and the strip shows `Selected: <component> · <file>:<line>`. One element is selected at a time;
+  Escape clears it. For now the two modes behave the same; the Edit inspector and Comment notes
+  come next.
+
+The page overlay that does this is live as soon as the panel shows your app — no shortcut, no
+button, no permission prompt. Edit and Comment stay disabled until it reports in; when it does
+not within 10 s, the strip asks whether `zeo()` is in the app's Vite or Astro config.
+
+The standalone picker of the first section (the floating **Zeo** button and `Alt+Shift+Z`, which
+send to Zeo's composer) is the one you get **outside** the panel. Inside the panel's frame it is
+not mounted, so the two never fight over a click.
+
+A selection is shown to you and goes nowhere else: nothing the app's page sends can post to,
+cancel or answer anything in a thread.
+
 ## Browser support
 
 | Browser                                                                    | Picker | Screenshot                                                                                                                                                                                                                                                                                  |
