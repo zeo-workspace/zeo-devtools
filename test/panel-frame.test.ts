@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Story 055, task 6.3 — the app pane (src/panel/app-frame.ts): the iframe and GOTCHA G13.
 // Supplementary to the frozen bridge.test.ts (which drives acceptAppMessage alone); the real
-// sandbox, in Chromium and Firefox, is Task 7.1's E2E.
+// sandbox, in Chromium, is Task 7.1's E2E.
 //   - G13: when /api/config names an app on the panel's own origin, the pane shows an error and
 //     creates NO iframe (allow-scripts + allow-same-origin would let it lift the sandbox);
 //   - R3.2: otherwise the iframe carries exactly the design's sandbox — never allow-top-navigation

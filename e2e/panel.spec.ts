@@ -1,5 +1,5 @@
-// Story 055, task 7.1 — E2E: the devtools panel in real Chromium and Firefox (both Playwright
-// projects), against the v2 fake Zeo (test/helpers/fake-zeo-v2.ts), with the fixture app
+// Story 055, task 7.1 — E2E: the devtools panel in real Chromium (the Playwright
+// project), against the v2 fake Zeo (test/helpers/fake-zeo-v2.ts), with the fixture app
 // (`test/fixtures/app`) served by an in-process `vite dev` running `zeo()`.
 // Requirements: R3.2, R3.3, R3.5, R3.6, R5.7, R6.1, R6.2, R6.3, R6.4, R6.5, R6.7, R7.2, R7.3 (Q13) and
 // the success metrics "zero editor threads in the panel" and "no script in the app iframe can

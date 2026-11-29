@@ -1,4 +1,4 @@
-// Story 055, task 7.1 (Q17) — accessibility of the panel page in Chromium and Firefox: an axe
+// Story 055, task 7.1 (Q17) — accessibility of the panel page in Chromium: an axe
 // run reports no serious or critical violation, in the unbound, bound and project-closed states,
 // and every control is reachable by keyboard. Kept apart from panel.spec.ts because it needs
 // `@axe-core/playwright` (a devDependency this story adds; Q12 covers its reason).

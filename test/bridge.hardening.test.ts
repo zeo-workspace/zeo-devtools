@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Story 055, task 6.3 fix cycle 1 — hardening of the app ↔ panel bridge found by the tech review
-// (real Chromium and Firefox probes with a hostile app). Supplementary to the frozen
+// (real Chromium probes with a hostile app). Supplementary to the frozen
 // bridge.test.ts.
 //   - L3 (fix cycle 2, operator's option b): an app posting junk in a loop costs at most a burst
 //     of debug lines; the counter still counts every drop; after the refill interval the next

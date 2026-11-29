@@ -2,7 +2,7 @@
 // Story 055, task 6.3 — the app ↔ panel `postMessage` bridge (design.md §A4, GOTCHA G13).
 // Requirements: R3.2, R3.5, R3.6, R6.7 (Q5, Q16). Validation filter: `npm test -- bridge`.
 // The real-browser half (sandbox attribute, a hostile script in the real app iframe, Chromium
-// and Firefox) is Task 7.1's E2E.
+// only) is Task 7.1's E2E.
 //
 // Contract:
 //   - app side, `src/client/bridge.ts`: posts `app_location { href, title }` to its parent on

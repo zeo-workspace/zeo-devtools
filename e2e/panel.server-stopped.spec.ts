@@ -1,5 +1,5 @@
 // Story 055, task 17.1 (refine v3) — E2E: the panel page tells its own dev server stopping apart
-// from Zeo being unreachable, in real Chromium and Firefox (both Playwright projects), against the
+// from Zeo being unreachable, in real Chromium, against the
 // v2 fake Zeo (test/helpers/fake-zeo-v2.ts) and the fixture app served by an in-process
 // `vite dev` running `zeo()`. Requirements: R3.8, R3.9 (Q13). Found by 16.2's GUI proof: closing
 // a Zeo-started project showed "Zeo is not running" while the dev server itself was gone.

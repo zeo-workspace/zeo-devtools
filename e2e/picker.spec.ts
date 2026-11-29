@@ -392,19 +392,6 @@ test.describe("Chromium tab capture", () => {
   });
 });
 
-test("Firefox sends without an image and says why (R5.6)", async ({ page, browserName }) => {
-  test.skip(browserName !== "firefox", "Firefox only: no single-tab surface");
-  await open(page, withShot.url);
-  await pickerOn(page);
-  await pick(page, "#save");
-  const req = await nextRequest();
-  expect(req.screenshot).toBeNull();
-  expect(req.items).toHaveLength(1);
-  await expect(
-    page.getByText(/without (an )?image|no (screen)?shot|screenshot/i).first(),
-  ).toBeVisible();
-});
-
 test("screenshot: false never asks to share the screen (R5.7)", async ({ page }) => {
   await open(page, noShot.url);
   await pickerOn(page);

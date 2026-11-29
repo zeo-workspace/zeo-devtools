@@ -103,8 +103,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Chromium proves the screenshot path; Firefox proves the no-screenshot degradation.
-        browser: [chromium, firefox]
+        # Chromium is the only supported browser (operator, 2026-10-25; story 075). The
+        # no-screenshot degradation is a unit test (test/client/capture.test.ts).
+        browser: [chromium]
     env:
       BROWSER: ${{ matrix.browser }}
     steps:

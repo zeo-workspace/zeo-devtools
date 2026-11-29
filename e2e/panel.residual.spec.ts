@@ -7,7 +7,7 @@
 // local port is same-site). It mounts a real panel, with its own Zeo session, and takes one of the
 // 4 live-panel slots until it is closed.
 //
-// What still holds, and what these tests pin, in Chromium and Firefox:
+// What still holds, and what these tests pin, in Chromium:
 //   - `open()` returns null: the app keeps no handle on the popup, so it cannot steer it;
 //   - the popup is an ordinary panel, with no opener, like one opened from Zeo;
 //   - its slot counts toward the cap of 4 (a 5th page is told to close one) and is freed when the
