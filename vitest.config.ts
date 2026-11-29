@@ -19,6 +19,10 @@ export default defineConfig({
         settings: {
           disableCSSFileLoading: true,
           handleDisabledFileLoadingAsSuccess: true,
+          // happy-dom 21 creates an iframe's window only when this is on (off by default since
+          // 21; 20 always did). The panel tests post to and spy on `iframe.contentWindow`, so it
+          // must exist; disableChildFrameNavigation below still keeps it from fetching the app.
+          enableIframePageLoading: true,
           navigation: { disableChildFrameNavigation: true },
         },
       },
