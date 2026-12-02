@@ -7,11 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-The devtools panel: the running app beside a chat with Zeo's agent, on devtools threads of its own. It needs a Zeo built with USE `devtools-panel`.
+## [0.3.0] — 2026-12-02
+
+The devtools panel: the running app beside a chat with Zeo's agent, on devtools threads of its own, with modes to select an element of the app. It needs a Zeo built with USE `devtools-panel`. Chromium (Chrome included) is now the only supported browser.
 
 ### Added
 
 - A devtools panel served by the dev server on the app's host at another port, its URL printed under Vite's own as `Zeo panel:`. The app runs in a sandboxed frame on the right; the left side lists the project's devtools threads, creates a new one, and chats on it: send, stream, Stop, permission answers, and the app's current address above the frame. Its divider resizes by pointer or keyboard.
+- Panel modes: a switcher above the app frame with **Interact** (the app works as usual), **Edit** and **Comment** (a click selects the tagged element under the pointer, highlighted with its component and `file:line`, and the strip shows `Selected: <component> · <file>:<line>`; Escape clears it). An in-app overlay, live as soon as the panel shows the app, does the highlighting; Edit and Comment stay disabled until it reports in, and after 10 s the strip asks whether `zeo()` is in the app's config. The standalone picker is not mounted inside the panel's frame.
 - Options `panelPort` (a fixed port, 1024–65535; a free port when unset) and `panel` (`false` serves no panel and announces nothing).
 - The dev server announces itself to Zeo (root, app URL and panel URL) over a long-lived session on the devtools socket, retrying after 1, 2, 4, 8 and 16 seconds and then every 30 seconds. Zeo's `devtools: start` and `devtools: open in browser` actions use it to find the running project.
 - The panel follows the project's state in Zeo: closing the project disables it with "Open this project in Zeo to continue", and reopening it restores the panel without a reload.
@@ -21,12 +24,22 @@ The devtools panel: the running app beside a chat with Zeo's agent, on devtools 
 
 - The dev server opens a session to Zeo when it starts, even if no page uses the picker. `panel: false` turns that off.
 - Panel and session log lines name the project root. Picker relay lines still do not.
-- `npm run e2e` builds first, since the panel suites load the page from `dist/panel/`; the E2E suite now includes the panel in Chromium and Firefox and an axe accessibility check.
+- `npm run e2e` builds first, since the panel suites load the page from `dist/panel/`; the E2E suite now includes the panel and an axe accessibility check. `npm run test:package` builds and checks that every JavaScript map under `dist/` embeds its sources.
+- Dependency floors: `zod` ^4.6.7 and `@babel/parser` ^8.1.3 (runtime); development dependencies at their newest versions on 2026-11-29 (astro 7.4.13, typescript-eslint 8.73.0, vitest 5.1.1, happy-dom 21, and the Dependabot updates of #4, #5, #7, #10 and #11). TypeScript stays on 6.0.x, the range typescript-eslint accepts.
+
+### Fixed
+
+- A screenshot no longer goes missing when sharing starts again after **Stop sharing** on a busy machine. The capture sends a frame only when the tab repaints, so the new stream could wait for one until the 500 ms limit ran out, and the selection went without an image. While the video starts, the picker now asks Chromium's capture for a frame (`ImageCapture.grabFrame()`). The 500 ms limit itself is unchanged, and the comment beside `FRAME_WAIT_MS` now records the measurement behind it.
+
+### Removed
+
+- Firefox support. The supported browser is Chromium (Chrome included); the E2E suite and CI run Chromium only. A browser that cannot share a single tab still sends selections without an image, as before.
 
 ### Security
 
-- The panel API answers only the panel page itself: an exact `Host`, the panel's own `Origin` and `Sec-Fetch-Site: same-origin`, a JSON content type and an 8 MiB body cap; anything else is refused with 403. Every response carries a strict Content-Security-Policy with `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff` and `no-referrer`.
+- The panel API answers only the panel page itself: a request without the exact `Host`, the panel's own `Origin` (required on a `POST`) and `Sec-Fetch-Site: same-origin` is refused with 403, a `POST` that is not `application/json` with 415, and a body past 8 MiB with 413. Every response carries a strict Content-Security-Policy with `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff` and `no-referrer`.
 - The app's frame has no top navigation, and the app can tell the panel only its address and title; no message from it can send, cancel, answer or create anything in a thread. A panel opened by another page refuses to connect, and at most four panels are open at once.
+- The panel's markdown renderer and its message parsing are past two advisories that reached them: zod 4.6.7 (GHSA-mrhx-c7xc-m3w5: messages from the app frame have no byte cap) and markdown-it 15.0.3 (GHSA-gfr2-rv44-r23c: an unclosed reference-definition title in model output hung the panel tab). Development-only advisories in undici and minimatch (GHSA-g3hv-75wg-m249, through typescript-eslint) are closed too; nothing of them ships.
 - Known residual: an app can open the panel URL as a `noopener` popup on a click. It starts as a normal panel the app cannot reach, and holds one of the four slots until it is closed.
 
 ## [0.2.0] — 2026-10-15

@@ -34,14 +34,15 @@ no `data-zeo-*` attribute and no picker code.
 
 ## Requirements
 
-|        |                                                                                                                                                                                   |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node   | `>= 24`                                                                                                                                                                           |
-| Vite   | `>= 6.0.9` (peer dependency). Older Vite has no Origin and token check on its HMR socket (CVE-2025-24010), so the relay refuses to start there and logs why                       |
-| Source | React-style JSX in `.jsx`/`.tsx` files, or `.astro` templates (see [Astro](#astro))                                                                                               |
-| Astro  | Astro 7, with `@astrojs/compiler-rs` `>= 0.4.1` reachable from the app (optional peer dependency; Astro 7 brings its own copy)                                                    |
-| Zeo    | a build that carries the devtools bridge, with `devtools_bridge.enabled` left on (the default). The panel also needs USE `devtools-panel` (see [Devtools panel](#devtools-panel)) |
-| OS     | Linux, with `XDG_RUNTIME_DIR` set to an absolute path, in the same user session as Zeo                                                                                            |
+|         |                                                                                                                                                                                   |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node    | `>= 24`                                                                                                                                                                           |
+| Vite    | `>= 6.0.9` (peer dependency). Older Vite has no Origin and token check on its HMR socket (CVE-2025-24010), so the relay refuses to start there and logs why                       |
+| Source  | React-style JSX in `.jsx`/`.tsx` files, or `.astro` templates (see [Astro](#astro))                                                                                               |
+| Astro   | Astro 7, with `@astrojs/compiler-rs` `>= 0.4.1` reachable from the app (optional peer dependency; Astro 7 brings its own copy)                                                    |
+| Zeo     | a build that carries the devtools bridge, with `devtools_bridge.enabled` left on (the default). The panel also needs USE `devtools-panel` (see [Devtools panel](#devtools-panel)) |
+| OS      | Linux, with `XDG_RUNTIME_DIR` set to an absolute path, in the same user session as Zeo                                                                                            |
+| Browser | Chromium (Chrome included); see [Browser support](#browser-support)                                                                                                               |
 
 ## Install
 
@@ -314,11 +315,13 @@ cancel or answer anything in a thread.
 | Browser                                                                    | Picker | Screenshot                                                                                                                                                                                                                                                                                  |
 | -------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Chromium, Chrome and other Chromium-based browsers                         | yes    | Yes. The first send in a tab asks to share **this tab**. The stream is kept while the tab lives, so later sends do not ask again, and **Stop sharing** ends it. If you share a window or the whole screen instead, the selection goes without an image and the toast says to share the tab. |
-| Firefox                                                                    | yes    | No. Firefox cannot share a single tab, so the page never asks. Selections go without an image, and the toast says "this browser cannot capture the page".                                                                                                                                   |
 | Any browser without `getDisplayMedia`, or that refuses it as not supported | yes    | No. Reported as _unsupported_, sent without an image, and not asked again.                                                                                                                                                                                                                  |
 
-A refused share prompt sends the selection without an image ("screen sharing was refused").
-The end-to-end suite runs on Chromium and Firefox. Other browsers are untested.
+The supported browser is Chromium (Chrome included), and the end-to-end suite runs on Chromium
+only. Other browsers are not supported: the picker may still load in them, but a browser that
+cannot share a single tab sends without an image, with the toast "this browser cannot capture
+the page". A refused share prompt sends the selection without an image ("screen sharing was
+refused").
 
 ## Security model
 
@@ -436,7 +439,8 @@ on the 17 shared fixtures in `test/contract/`.
 ```bash
 npm ci              # install from the lockfile (.npmrc sets min-release-age=7)
 npm test            # vitest: tagger, contract, relay against a fake socket, build output
-npm run e2e         # builds, then Playwright: Chromium and Firefox against test/fixtures/{app,astro}
+npm run test:package # builds, then checks the packaged dist/ (self-contained source maps)
+npm run e2e         # builds, then Playwright: Chromium against test/fixtures/{app,astro}
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint
 npm run format:check
@@ -452,9 +456,8 @@ panel from a checkout.
 the Vite suite and the panel suites against `test/fixtures/app` with a fake Zeo, the axe
 accessibility check on the panel, and the Astro suite against a real `astro dev` and
 `astro build` of `test/fixtures/astro`. Pass Playwright options after `--`, for example
-`npm run e2e -- --project=firefox`. It uses the Playwright browsers
-already in `~/.cache/ms-playwright`. On a machine
-without them, run `npx playwright install chromium firefox` first. Chromium runs as the full
+`npm run e2e -- e2e/picker.spec.ts`. It uses the Playwright Chromium already in
+`~/.cache/ms-playwright`. On a machine without it, run `npx playwright install chromium` first. Chromium runs as the full
 browser (`channel: "chromium"`), because the headless shell rejects `getDisplayMedia`.
 
 ### Trying an unpublished build
