@@ -25,7 +25,7 @@ The devtools panel: the running app beside a chat with Zeo's agent, on devtools 
 - The dev server opens a session to Zeo when it starts, even if no page uses the picker. `panel: false` turns that off.
 - Panel and session log lines name the project root. Picker relay lines still do not.
 - `npm run e2e` builds first, since the panel suites load the page from `dist/panel/`; the E2E suite now includes the panel and an axe accessibility check. `npm run test:package` builds and checks that every JavaScript map under `dist/` embeds its sources.
-- Dependency floors: `zod` ^4.6.7 and `@babel/parser` ^8.1.3 (runtime); development dependencies at their newest versions on 2026-11-29 (astro 7.4.13, typescript-eslint 8.73.0, vitest 5.1.1, happy-dom 21, and the Dependabot updates of #4, #5, #7, #10 and #11). TypeScript stays on 6.0.x, the range typescript-eslint accepts.
+- Dependency floors: `zod` ^4.6.7 and `@babel/parser` ^8.1.3 (runtime); development dependencies at their newest versions on 2026-11-29 (astro 7.4.13, typescript-eslint 8.73.0, vitest 5.1.1, happy-dom 21, and the Dependabot updates of #4, #5, #7, #10 and #11). TypeScript stays on 6.0.x, the range typescript-eslint accepts. cross-spawn 7.1.2, published 2026-11-29, is less than seven days older than this release: the dependency cooldown is waived in this workspace (operator, 2026-11-19).
 
 ### Fixed
 
@@ -39,7 +39,7 @@ The devtools panel: the running app beside a chat with Zeo's agent, on devtools 
 
 - The panel API answers only the panel page itself: a request without the exact `Host`, the panel's own `Origin` (required on a `POST`) and `Sec-Fetch-Site: same-origin` is refused with 403, a `POST` that is not `application/json` with 415, and a body past 8 MiB with 413. Every response carries a strict Content-Security-Policy with `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff` and `no-referrer`.
 - The app's frame has no top navigation, and the app can tell the panel only its address and title; no message from it can send, cancel, answer or create anything in a thread. A panel opened by another page refuses to connect, and at most four panels are open at once.
-- The panel's markdown renderer and its message parsing are past two advisories that reached them: zod 4.6.7 (GHSA-mrhx-c7xc-m3w5: messages from the app frame have no byte cap) and markdown-it 15.0.3 (GHSA-gfr2-rv44-r23c: an unclosed reference-definition title in model output hung the panel tab). Development-only advisories in undici and minimatch (GHSA-g3hv-75wg-m249, through typescript-eslint) are closed too; nothing of them ships.
+- The panel's markdown renderer and its message parsing are past two advisories that reached them: zod 4.6.7 (GHSA-mrhx-c7xc-m3w5: messages from the app frame have no byte cap) and markdown-it 15.0.3 (GHSA-gfr2-rv44-r23c: an unclosed reference-definition title in model output hung the panel tab). Development-only advisories in undici, minimatch (GHSA-g3hv-75wg-m249, through typescript-eslint) and cross-spawn (GHSA-ghv9-86vm-4v8m, through eslint) are closed too; nothing of them ships.
 - Known residual: an app can open the panel URL as a `noopener` popup on a click. It starts as a normal panel the app cannot reach, and holds one of the four slots until it is closed.
 
 ## [0.2.0] — 2026-10-15
