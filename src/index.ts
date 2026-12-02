@@ -1,8 +1,12 @@
-// @lucascouts/zeo-devtools (story 033): in `vite dev`, tag every intrinsic JSX element with
-// its source and relay picker selections to Zeo's devtools bridge. Both plugins are
-// serve-only, so `vite build` output carries nothing of either (R11.1). Story 052 adds the
-// intrinsic elements of `.astro` templates, parsed with the app's `@astrojs/compiler-rs` (the
-// copy its Astro resolves, else the app root's).
+// @lucascouts/zeo-devtools: the Vite plugin (`zeo()`) and the Astro integration (`zeoAstro()`).
+// In `vite dev` it does three things, all serve-only, so `vite build` output carries none of
+// them (story 033, R11.1):
+//   - tags every intrinsic element with its source: JSX (story 033) and `.astro` templates
+//     (story 052, parsed with the app's own `@astrojs/compiler-rs`; see `loadAstroCompiler`);
+//   - relays the in-page picker's selections to Zeo's devtools bridge socket (story 033);
+//   - serves the devtools panel on its own port and announces the dev server to Zeo, so the
+//     panel shows the app beside its Zeo thread (story 055; modes from story 054). `panel:
+//     false` turns both off.
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, posix, resolve as resolvePath } from "node:path";

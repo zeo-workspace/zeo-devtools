@@ -19,7 +19,16 @@ export type GrabResult =
 export const MAX_EDGE = 1568;
 /** Zeo refuses a screenshot above this many decoded bytes (contract SCREENSHOT_MAX_BYTES). */
 export const MAX_PNG_BYTES = 4 * 1024 * 1024;
-const FRAME_WAIT_MS = 500;
+/**
+ * How long `grab()` waits for the video to start and for a clean frame, each. Story 075 rule:
+ * the p99 of those waits x 2, rounded up to 250 ms. Measured 2026-12-02 on the build host,
+ * 20 repeats x 4 workers of e2e/picker.spec.ts in headless Chromium pinned to two CPUs (the
+ * loaded case), with `requestFrames`: p99 216 ms (clean frame; start 197 ms), so 500 ms; on
+ * four CPUs and on all 32 the p99 was 117 ms or less.
+ */
+export const FRAME_WAIT_MS = 500;
+/** How often a starting video asks the capture for a frame (`requestFrames`). */
+const FRAME_REQUEST_EVERY_MS = 100;
 const SHRINK_STEPS = 4;
 
 /**
@@ -67,19 +76,54 @@ function cleanFrame(video: HTMLVideoElement): Promise<boolean> {
   });
 }
 
+type ImageCaptureStatic = new (track: MediaStreamTrack) => {
+  grabFrame(): Promise<{ close(): void }>;
+};
+
+/**
+ * Asks the capture for a frame every `FRAME_REQUEST_EVERY_MS` until the returned function is
+ * called. A tab capture sends a frame only when the tab repaints, and `play()` resolves only on a
+ * frame: a new stream whose repaints all came before its video was attached (the re-share after
+ * Stop sharing) got none until the fallback showed the overlay again, ~5 s later. Measured with
+ * 20 repeats x 4 workers of e2e/picker.spec.ts, story 075: 3 of 60 grabs (p99 5032 ms) on two
+ * CPUs; with these requests 0 of 60, p99 197 ms. Chromium's `ImageCapture.grabFrame()` makes the
+ * source send a refresh frame, which reaches the video too; the page is not touched. A browser
+ * without `ImageCapture` asks nothing.
+ */
+function requestFrames(track: MediaStreamTrack | undefined): () => void {
+  const imageCapture = (globalThis as { ImageCapture?: ImageCaptureStatic }).ImageCapture;
+  if (track === undefined || typeof imageCapture !== "function") {
+    return () => {};
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const ask = () => {
+    try {
+      new imageCapture(track).grabFrame().then(
+        (frame) => frame.close(),
+        () => {},
+      );
+    } catch {
+      // A track the browser will not grab from: the bounded wait below still ends the grab.
+    }
+    timer = setTimeout(ask, FRAME_REQUEST_EVERY_MS);
+  };
+  ask();
+  return () => clearTimeout(timer);
+}
+
 /** Starts the video, or gives up after `FRAME_WAIT_MS`; never rejects. */
-function playing(video: HTMLVideoElement): Promise<boolean> {
+function playing(video: HTMLVideoElement, track: MediaStreamTrack | undefined): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => resolve(false), FRAME_WAIT_MS);
+    const stopRequests = requestFrames(track);
+    const settle = (started: boolean) => {
+      stopRequests();
+      clearTimeout(timer);
+      resolve(started);
+    };
+    const timer = setTimeout(() => settle(false), FRAME_WAIT_MS);
     video.play().then(
-      () => {
-        clearTimeout(timer);
-        resolve(true);
-      },
-      () => {
-        clearTimeout(timer);
-        resolve(false);
-      },
+      () => settle(true),
+      () => settle(false),
     );
   });
 }
@@ -219,7 +263,7 @@ export class TabCapture {
       const video = this.#videoFor(stream);
       // Bounded like the frame wait: sends are queued one at a time, so a stream that never
       // starts playing would otherwise hold every later send too.
-      if (video.readyState < 2 && !(await playing(video))) {
+      if (video.readyState < 2 && !(await playing(video, stream.getVideoTracks()[0]))) {
         return { ok: false, reason: "grab_failed" };
       }
       if (!(await cleanFrame(video))) {
