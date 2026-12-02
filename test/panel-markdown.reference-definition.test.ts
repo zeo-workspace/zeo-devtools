@@ -7,23 +7,34 @@
 // (.epico/stories/060-…/.draft/markdown-timing.txt): at 100 000 lines 15.0.2 took 1159–1348 ms and
 // 15.0.3 about 65 ms. The bound sits a third of the way from the fixed time to 15.0.2's.
 //
+// The fastest of three renders is what is bounded (story 075): inside the parallel suite one
+// render took 160-343 ms, and once 516 ms, against 76-108 ms alone (2026-12-02, 5 x 5 renders
+// each way on the build host). Contention only adds time, so the fastest render filters it out,
+// while a quadratic renderer is slow on every one.
+//
 // Hostile half: the same input, carrying markup in its title, still renders as escaped text.
 import { describe, expect, it } from "vitest";
 import { renderMarkdown } from "../src/panel/markdown.js";
 
 const LINES = 100_000;
 const BOUND_MS = 400;
+const RENDERS = 3;
 const unclosedTitle = (head: string) => `[a]: /u "${head}` + "x\n".repeat(LINES);
 
 describe("an unclosed reference-definition title renders in linear time (R3.3)", () => {
   it(
-    `hostile: ${LINES} continuation lines render under ${BOUND_MS} ms`,
+    `hostile: ${LINES} continuation lines render under ${BOUND_MS} ms (fastest of ${RENDERS})`,
     { timeout: 30_000 },
     () => {
       renderMarkdown('[w]: /u "warm\n'.repeat(50));
-      const started = performance.now();
-      renderMarkdown(unclosedTitle(""));
-      expect(performance.now() - started).toBeLessThan(BOUND_MS);
+      const input = unclosedTitle("");
+      const times: number[] = [];
+      for (let i = 0; i < RENDERS; i++) {
+        const started = performance.now();
+        renderMarkdown(input);
+        times.push(performance.now() - started);
+      }
+      expect(Math.min(...times)).toBeLessThan(BOUND_MS);
     },
   );
 
