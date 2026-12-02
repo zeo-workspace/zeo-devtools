@@ -3,6 +3,11 @@ on:
   push:
     branches:
       - main
+  # Manual re-publish of main's HEAD to npm. Re-running an old run reuses that
+  # commit's workflow, so a publish fix can only be exercised by dispatch or by the
+  # next release. 0.3.0 needed it: its release was created, then npm refused the
+  # upload (see the setup-node note below).
+  workflow_dispatch:
 
 # Default to no permissions; each job requests exactly what it needs.
 permissions: {}
@@ -58,7 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [release-please]
-    if: ${{ needs.release-please.outputs.release_created }}
+    if: ${{ needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch' }}
     environment: release
     permissions:
       contents: read
@@ -72,10 +77,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      # NO registry-url here: with it, setup-node writes an .npmrc whose
+      # _authToken=${NODE_AUTH_TOKEN} placeholder makes npm skip the OIDC
+      # trusted-publishing exchange, and the upload fails with E404 although the
+      # provenance is signed (0.3.0, 2026-12-02; claude-agent-tui hit it first).
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: "24"
-          registry-url: "https://registry.npmjs.org"
       # Trusted publishing needs npm >= 11.5.1 (and Node >= 22.14.0, which Node 24
       # satisfies). Node 24's bundled npm meets it; this step fails loudly if a runner
       # image ever ships an older one, instead of installing an unpinned npm@latest at
