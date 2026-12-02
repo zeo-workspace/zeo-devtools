@@ -1,0 +1,5 @@
+{
+  "kind": "overlay_ready",
+  "protocol": 2,
+  "modes": ["interact", "edit", "comment"]
+}

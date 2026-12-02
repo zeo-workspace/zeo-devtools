@@ -1,0 +1,6 @@
+# Dated holds for advisories whose fixed release is younger than .npmrc's min-release-age=7.
+# An entry stops filtering on its own at `ignoreUntil` (osv-scanner then reports the ID again and
+# prints "unused ignores"), so a hold can never outlive its reason. Story 060.
+#
+# None held (story 075, 2026-11-29): main carries the fixed release of GHSA-834v-8h66-3h79, and the
+# hold story 060 left here expired on 2026-10-27.

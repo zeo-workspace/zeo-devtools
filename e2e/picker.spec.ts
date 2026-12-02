@@ -61,7 +61,9 @@ async function dev(screenshot: boolean) {
     root: ROOT,
     configFile: false,
     logLevel: "silent",
-    plugins: [react(), zeo({ screenshot })],
+    // The picker relay only: no panel and no announce on the counted fake socket (story 055
+    // made both the default; deviation 5.1 did the same for the relay unit tests).
+    plugins: [react(), zeo({ screenshot, panel: false })],
     server: { host: "127.0.0.1", port: 0, strictPort: false },
   });
   await server.listen();
@@ -388,19 +390,6 @@ test.describe("Chromium tab capture", () => {
     await nextRequest(3);
     expect(await gdmCalls(page)).toBe(2);
   });
-});
-
-test("Firefox sends without an image and says why (R5.6)", async ({ page, browserName }) => {
-  test.skip(browserName !== "firefox", "Firefox only: no single-tab surface");
-  await open(page, withShot.url);
-  await pickerOn(page);
-  await pick(page, "#save");
-  const req = await nextRequest();
-  expect(req.screenshot).toBeNull();
-  expect(req.items).toHaveLength(1);
-  await expect(
-    page.getByText(/without (an )?image|no (screen)?shot|screenshot/i).first(),
-  ).toBeVisible();
 });
 
 test("screenshot: false never asks to share the screen (R5.7)", async ({ page }) => {

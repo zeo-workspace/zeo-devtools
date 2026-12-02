@@ -1,9 +1,11 @@
 /// <reference types="vite/client" />
 // The in-page element picker (story 033, design.md §A2). Served by the relay plugin and
 // started with the plugin's options. Everything it draws lives in one closed shadow root, so
-// the page's CSS cannot reach it and its CSS cannot reach the page (R2.7).
+// the page's CSS cannot reach it and its CSS cannot reach the page (R2.7): layer.ts, shared with
+// the panel overlay since story 054.
 import type { DevtoolsResult, SelectionFromPage } from "../contract.js";
 import { TabCapture, type CaptureFailure, type Rect } from "./capture.js";
+import { COMPONENT_ATTR, createLayer, el, SRC_ATTR, taggedTarget } from "./layer.js";
 import { createSelection } from "./selection.js";
 import { summarize } from "./summary.js";
 
@@ -12,9 +14,6 @@ export interface ClientOptions {
   screenshot?: boolean;
 }
 
-const SRC_ATTR = "data-zeo-src";
-const COMPONENT_ATTR = "data-zeo-c";
-const TOAST_MS = 4000;
 /** Longer than the relay's 10 s deadline: past it, the next queued send goes anyway. */
 const RESULT_WAIT_MS = 12_000;
 const PAGE_URL_MAX = 2048;
@@ -30,28 +29,6 @@ const CAPTURE_REASONS: Record<CaptureFailure | "grab_failed", string> = {
 };
 
 type Corner = `${"top" | "bottom"}-${"left" | "right"}`;
-
-const STYLE = `
-:host { all: initial; }
-.layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483647;
-  font: 12px/1.4 system-ui, sans-serif; color: #f5f5f5; }
-.button, .send, .stop { pointer-events: auto; border: 0; border-radius: 6px; cursor: pointer;
-  font: inherit; padding: 6px 10px; background: #1f2937; color: #f5f5f5;
-  box-shadow: 0 2px 8px rgba(0,0,0,.35); }
-.button { position: fixed; touch-action: none; user-select: none; }
-.button[aria-pressed="true"] { background: #2563eb; }
-.bar { position: fixed; display: flex; gap: 6px; pointer-events: none; }
-.send { background: #2563eb; }
-.stop { background: #b91c1c; }
-.highlight { position: fixed; border: 2px solid #2563eb; background: rgba(37,99,235,.12);
-  border-radius: 2px; display: none; }
-.picked { position: fixed; border: 2px dashed #f59e0b; border-radius: 2px; }
-.tip { position: fixed; display: none; background: #111827; padding: 3px 6px; border-radius: 4px;
-  white-space: nowrap; }
-.toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: none;
-  background: #111827; padding: 8px 12px; border-radius: 6px; max-width: 80vw; }
-[hidden] { display: none !important; }
-`;
 
 function parseShortcut(spec: string) {
   const parts = spec.split("+").map((p) => p.trim().toLowerCase());
@@ -90,11 +67,6 @@ function parseSource(value: string): SelectionFromPage["items"][number]["src"] |
   return valid ? src : undefined;
 }
 
-const tagged = (event: Event): Element | undefined =>
-  event
-    .composedPath()
-    .find((node): node is Element => node instanceof Element && node.hasAttribute(SRC_ATTR));
-
 async function toBase64(blob: Blob): Promise<string> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let binary = "";
@@ -102,24 +74,6 @@ async function toBase64(blob: Blob): Promise<string> {
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   }
   return btoa(binary);
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  parent: Node,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  parent.appendChild(node);
-  return node;
-}
-
-function place(node: HTMLElement, rect: DOMRect) {
-  node.style.left = `${rect.left}px`;
-  node.style.top = `${rect.top}px`;
-  node.style.width = `${rect.width}px`;
-  node.style.height = `${rect.height}px`;
 }
 
 /** The page URL without its query and fragment, cut to the contract's 2048 characters. */
@@ -139,15 +93,9 @@ export function mount(options: ClientOptions = {}): void {
   const selection = createSelection();
   const capture = new TabCapture();
 
-  const host = document.createElement("div");
-  const root = host.attachShadow({ mode: "closed" });
-  el("style", "", root).textContent = STYLE;
-  const layer = el("div", "layer", root);
-  const highlight = el("div", "highlight", layer);
-  const marks = el("div", "", layer);
-  const tip = el("div", "tip", layer);
-  const toast = el("div", "toast", layer);
-  toast.setAttribute("role", "status");
+  const drawing = createLayer(document);
+  const { host } = drawing;
+  const { layer } = drawing.parts;
   const button = el("button", "button", layer);
   button.type = "button";
   button.textContent = "Zeo";
@@ -161,10 +109,8 @@ export function mount(options: ClientOptions = {}): void {
   stop.type = "button";
   stop.textContent = "Stop sharing";
   stop.hidden = true;
-  document.documentElement.appendChild(host);
 
   let corner: Corner = "bottom-right";
-  let toastTimer: ReturnType<typeof setTimeout> | undefined;
   // Sends go one at a time, so each answer is paired with the send it answers.
   let queue: Promise<void> = Promise.resolve();
   let awaitingResult: ((result: DevtoolsResult | undefined) => void) | undefined;
@@ -183,12 +129,7 @@ export function mount(options: ClientOptions = {}): void {
     bar.style[v] = "56px";
   };
 
-  const say = (message: string) => {
-    toast.textContent = message;
-    toast.style.display = "block";
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toast.style.display = "none"), TOAST_MS);
-  };
+  const say = drawing.say;
 
   const render = () => {
     const state = selection.state;
@@ -198,13 +139,9 @@ export function mount(options: ClientOptions = {}): void {
     // The count is its own token, "(2)", so it reads as a number next to any other control.
     send.textContent = `Send (${pending.length})`;
     stop.hidden = !capture.isLive;
-    marks.replaceChildren();
-    for (const node of pending) {
-      place(el("div", "picked", marks), node.getBoundingClientRect());
-    }
+    drawing.mark(pending);
     if (state.mode === "off") {
-      highlight.style.display = "none";
-      tip.style.display = "none";
+      drawing.hover(null);
     }
   };
 
@@ -307,7 +244,7 @@ export function mount(options: ClientOptions = {}): void {
   };
   hot.on("zeo:result", onResult);
 
-  const ours = (event: Event) => event.composedPath().includes(host);
+  const ours = drawing.ours;
 
   // Picking clicks never reach the page's own handlers (R3.7): capture phase on window.
   const swallow = (event: Event) => {
@@ -332,8 +269,8 @@ export function mount(options: ClientOptions = {}): void {
         // Enter or Space on a focused page control: not a pick.
         return;
       }
-      const target = tagged(event);
-      if (target === undefined) {
+      const target = taggedTarget(event);
+      if (target === null) {
         say(NO_SOURCE);
         return;
       }
@@ -355,22 +292,7 @@ export function mount(options: ClientOptions = {}): void {
       if (selection.state.mode !== "picking" || ours(event)) {
         return;
       }
-      const target = tagged(event);
-      if (target === undefined) {
-        highlight.style.display = "none";
-        tip.style.display = "none";
-        return;
-      }
-      const rect = target.getBoundingClientRect();
-      place(highlight, rect);
-      highlight.style.display = "block";
-      const src = target.getAttribute(SRC_ATTR) ?? "";
-      const component = target.getAttribute(COMPONENT_ATTR);
-      const where = src.replace(/:(\d+):\d+-\d+$/, ":$1");
-      tip.textContent = component ? `${component} · ${where}` : where;
-      tip.style.left = `${Math.max(4, rect.left)}px`;
-      tip.style.top = `${rect.top > 28 ? rect.top - 24 : rect.bottom + 4}px`;
-      tip.style.display = "block";
+      drawing.hover(taggedTarget(event));
     },
     { capture: true, signal },
   );
@@ -472,7 +394,7 @@ export function mount(options: ClientOptions = {}): void {
     lifetime.abort();
     hot.off("zeo:result", onResult);
     capture.stop();
-    host.remove();
+    drawing.remove();
     document.documentElement.removeAttribute("data-zeo-devtools");
   });
   dock();

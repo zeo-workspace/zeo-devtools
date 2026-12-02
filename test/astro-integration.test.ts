@@ -138,7 +138,10 @@ describe("astro dev loads the plugin and the picker (R2.1, R2.2)", () => {
     const ctx = await setup("dev");
     const specifier = importedSpecifier(ctx.injectScript.mock.calls[0]![1] as string);
     const code = await loadThrough(addedPlugins(ctx), specifier);
-    expect(code).toMatch(/mount\(/);
+    // Story 054 (R2.5): the same virtual module as Vite's, so the same entry picks overlay or
+    // picker — `start(...)`, which mounts the picker outside the panel (test surface adjusted).
+    expect(code).toMatch(/import \{ start \} from "[^"]*client\/entry\.(ts|js)"/);
+    expect(code).toMatch(/\bstart\(\{"client":/);
   });
 
   it("passes its options to zeo(): the picker gets the configured shortcut", async () => {

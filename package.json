@@ -31,12 +31,13 @@
     "provenance": true
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/build-panel.mjs",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src test e2e",
-    "format:check": "prettier --check src test e2e",
+    "lint": "eslint src test e2e scripts",
+    "format:check": "prettier --check src test e2e scripts",
     "test": "vitest run",
-    "e2e": "playwright test",
+    "test:package": "npm run build && vitest run --config vitest.package.config.ts",
+    "e2e": "npm run build && playwright test",
     "prepack": "npm run build"
   },
   "peerDependencies": {
@@ -49,27 +50,30 @@
     }
   },
   "dependencies": {
-    "@babel/parser": "^8.0.6",
+    "@babel/parser": "^8.1.3",
     "magic-string": "^1.4.2",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@astrojs/compiler-rs": "0.5.3",
+    "@axe-core/playwright": "^4.13.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.63.0",
     "@tsconfig/node24": "^24.0.5",
     "@types/node": "^26.6.4",
     "@vitejs/plugin-react": "^6.1.1",
-    "astro": "7.4.12",
+    "astro": "7.4.13",
+    "esbuild": "^0.28.2",
     "eslint": "^10.11.0",
     "globals": "^17.13.0",
     "happy-dom": "^21.0.3",
+    "markdown-it": "^15.0.3",
     "prettier": "^3.9.9",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.71.0",
+    "typescript-eslint": "^8.73.0",
     "vite": "^8.3.2",
-    "vitest": "^5.0.3"
+    "vitest": "^5.1.1"
   }
 }

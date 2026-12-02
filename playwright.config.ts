@@ -1,10 +1,13 @@
-// Story 033, task 9.2 — Playwright projects for the picker E2E (design.md §Testing Strategy):
-// Chromium auto-accepts the current-tab capture so the screenshot path runs without a human;
-// Firefox (no single-tab surface) proves the no-screenshot degradation.
+// Story 033, task 9.2 — the Playwright project for the E2E suites. Chromium auto-accepts the
+// current-tab capture so the screenshot path runs without a human. Chromium is the only browser
+// the browser tooling supports (operator, 2026-10-25; story 075, R2.1); the degradation path for a
+// browser without a single-tab capture surface is covered by test/client/capture.test.ts.
 import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "e2e",
+  // tsconfig.json without its type-only `paths` (see tsconfig.playwright.json).
+  tsconfig: "./tsconfig.playwright.json",
   // One fake Zeo socket and one pair of dev servers per worker: keep it to one worker so
   // the fake's request log is never shared between tests running at the same time.
   workers: 1,
@@ -24,10 +27,6 @@ export default defineConfig({
           args: ["--auto-accept-this-tab-capture", "--process-per-site"],
         },
       },
-    },
-    {
-      name: "firefox",
-      use: { ...devices["Desktop Firefox"] },
     },
   ],
 });

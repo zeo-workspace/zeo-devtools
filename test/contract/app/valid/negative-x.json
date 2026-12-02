@@ -1,0 +1,15 @@
+{
+  "kind": "element_selected",
+  "mode": "edit",
+  "element": {
+    "src": "src/App.tsx:12:7-14",
+    "component": "App",
+    "tag": "button",
+    "rect": {
+      "x": -40,
+      "y": -900,
+      "width": 10,
+      "height": 10
+    }
+  }
+}

@@ -1,13 +1,17 @@
-// @lucascouts/zeo-devtools (story 033): in `vite dev`, tag every intrinsic JSX element with
-// its source and relay picker selections to Zeo's devtools bridge. Both plugins are
-// serve-only, so `vite build` output carries nothing of either (R11.1). Story 052 adds the
-// intrinsic elements of `.astro` templates, parsed with the app's `@astrojs/compiler-rs` (the
-// copy its Astro resolves, else the app root's).
+// @lucascouts/zeo-devtools: the Vite plugin (`zeo()`) and the Astro integration (`zeoAstro()`).
+// In `vite dev` it does three things, all serve-only, so `vite build` output carries none of
+// them (story 033, R11.1):
+//   - tags every intrinsic element with its source: JSX (story 033) and `.astro` templates
+//     (story 052, parsed with the app's own `@astrojs/compiler-rs`; see `loadAstroCompiler`);
+//   - relays the in-page picker's selections to Zeo's devtools bridge socket (story 033);
+//   - serves the devtools panel on its own port and announces the dev server to Zeo, so the
+//     panel shows the app beside its Zeo thread (story 055; modes from story 054). `panel:
+//     false` turns both off.
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, posix, resolve as resolvePath } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { version as viteVersion, type Plugin, type ResolvedConfig } from "vite";
+import { version as viteVersion, type Plugin, type ResolvedConfig, type ViteDevServer } from "vite";
 import { z } from "zod";
 import {
   isUnder,
@@ -21,6 +25,8 @@ import {
   tagAstroModuleOutcome,
   type AstroCompiler,
 } from "./astro-tagger.js";
+import { startPanelServer, type PanelServer } from "./panel-server.js";
+import { announce, logValue, type Session, type SessionLogger } from "./session.js";
 import { resolveSocketPath, sendToZeo } from "./socket.js";
 import { DEFAULT_EXCLUDE, tagModule } from "./tagger.js";
 
@@ -34,6 +40,10 @@ const optionsSchema = z
     exclude: z.array(z.string().min(1)).optional(),
     /** Default `true`: the first send in a tab asks to share it, for an element screenshot. */
     screenshot: z.boolean().optional(),
+    /** The devtools panel's port on the app's host; a free port when unset (story 055, R3.1). */
+    panelPort: z.number().int().min(1024).max(65535).optional(),
+    /** Default `true`: serve the devtools panel and announce the dev server to Zeo (R2.1). */
+    panel: z.boolean().optional(),
   })
   .optional();
 
@@ -79,12 +89,22 @@ export function viteAtLeast(found: string, required: string): boolean {
   return true;
 }
 
-/** The picker module next to this file: `.js` once built, `.ts` when run from source. */
-function clientEntry(): string {
+/** A client module next to this file: `.js` once built, `.ts` when run from source. */
+function clientModule(name: "index" | "entry"): string {
   const here = dirname(fileURLToPath(import.meta.url));
-  const built = resolvePath(here, "client/index.js");
-  return existsSync(built) ? built : resolvePath(here, "client/index.ts");
+  const built = resolvePath(here, `client/${name}.js`);
+  return existsSync(built) ? built : resolvePath(here, `client/${name}.ts`);
 }
+
+/** The picker module. */
+const clientEntry = (): string => clientModule("index");
+
+/**
+ * How long the client module waits for the panel to start before it is served without the app
+ * bridge. The panel starts as soon as the server listens, so this bounds only a panel that never
+ * starts; a page is never held longer than this.
+ */
+const PANEL_ORIGIN_WAIT_MS = 5_000;
 
 /** Decoded bytes of a base64 string, for the log line (the bytes themselves are never logged). */
 const decodedBytes = (b64: string) =>
@@ -100,9 +120,6 @@ const REACT_COMPILER = "vite:react-compiler";
 const JSX_ID = /\.[jt]sx(?:$|\?)/;
 const ASTRO_ID = /\.astro(?:$|\?)/;
 const ASTRO_COMPILER = "@astrojs/compiler-rs";
-
-/** A log value as-is, or JSON-quoted when it would break the `key=value` line apart. */
-const logValue = (value: string) => (/^[^\s"=]+$/.test(value) ? value : JSON.stringify(value));
 
 /** A compiler copy that could be used, or why none could. */
 type LoadedCompiler =
@@ -170,6 +187,170 @@ interface AstroState {
   compiler: Promise<AstroCompiler | undefined>;
   /** Files already reported as `astro_parse_failed` by this server. */
   parseFailed: Set<string>;
+}
+
+/** How long to wait for `server.resolvedUrls` after `listening`, in 10 ms steps (Vite < 7). */
+const URL_WAIT_STEPS = 200;
+
+/**
+ * Vite's resolved local URL, once there is one. Vite 8 fills `resolvedUrls` in a `listening`
+ * listener it prepends, so it is already set here; older Vite sets it only after `listen()`'s
+ * own await, a few ticks later, so the wait is bounded rather than assumed (GOTCHA G2).
+ */
+async function resolvedLocalUrl(
+  server: ViteDevServer,
+  stopped: () => boolean,
+): Promise<string | undefined> {
+  for (let step = 0; server.resolvedUrls === null && step < URL_WAIT_STEPS; step++) {
+    if (stopped()) {
+      return undefined;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  return server.resolvedUrls?.local[0];
+}
+
+/**
+ * Starts the devtools panel (A1) and the announce session (A2) once `server` listens, prints the
+ * panel URL beside Vite's own, and stops both with the server (story 055, design.md §A6). Never
+ * throws: whatever stops the panel is one log line, and the dev server keeps serving the app.
+ */
+function wirePanel(
+  server: ViteDevServer,
+  options: { panelPort?: number; socketPath?: string },
+  /** Told the panel's URL once it runs, or `undefined` when it will not run. */
+  onPanel: (url: string | undefined) => void,
+): void {
+  const vite = server.config.logger;
+  // Vite's logger, so session and panel lines land in the dev server's own output.
+  const logger: SessionLogger = {
+    info: (msg) => vite.info(msg),
+    warn: (msg) => vite.warn(msg),
+  };
+  const httpServer = server.httpServer;
+  if (httpServer === null) {
+    // GOTCHA G2: in middleware mode the host app owns the HTTP server, and no URL is Vite's.
+    logger.warn(
+      "zeo-devtools event=panel_disabled reason=middleware_mode " +
+        `hint=${logValue("the devtools panel needs Vite's own HTTP server (server.middlewareMode is set)")}`,
+    );
+    onPanel(undefined);
+    return;
+  }
+
+  const root = server.config.root;
+  let stopped = false;
+  let session: Session | undefined;
+  /** The running panel, once its port is bound and the announce is open. */
+  let running: PanelServer | undefined;
+  let starting: Promise<PanelServer | undefined> | undefined;
+
+  /** The panel server at `appUrl`'s host, or `undefined` once its failure is logged. */
+  const startPanel = async (appUrl: string): Promise<PanelServer | undefined> => {
+    const port = options.panelPort;
+    try {
+      return await startPanelServer({
+        host: new URL(appUrl).hostname,
+        port,
+        appUrl,
+        root,
+        zeo: { socketPath: options.socketPath },
+        logger,
+      });
+    } catch (error: unknown) {
+      const cause =
+        error instanceof Error ? (error.cause as NodeJS.ErrnoException | undefined) : undefined;
+      if (cause?.code === "EADDRINUSE" && port !== undefined) {
+        // An explicit port is a promise to the operator: no silent move to another one. With
+        // `panelPort` unset the server already binds a free port, so this needs one set (R3.1).
+        logger.warn(
+          `zeo-devtools event=panel_error reason=panel_port_in_use port=${port} ` +
+            `hint=${logValue("choose another panelPort, or leave it unset for a free port")}`,
+        );
+        return undefined;
+      }
+      logger.warn(
+        `zeo-devtools event=panel_error reason=panel_start_failed root=${logValue(root)} ` +
+          `error=${logValue(error instanceof Error ? error.message : "error")}`,
+      );
+      return undefined;
+    }
+  };
+
+  const start = async (): Promise<PanelServer | undefined> => {
+    const appUrl = await resolvedLocalUrl(server, () => stopped);
+    if (stopped) {
+      return undefined;
+    }
+    if (appUrl === undefined) {
+      logger.warn(
+        `zeo-devtools event=panel_disabled reason=no_local_url ` +
+          `hint=${logValue("Vite resolved no local URL for the app (see server.host)")}`,
+      );
+      return undefined;
+    }
+    const panel = await startPanel(appUrl);
+    if (panel === undefined) {
+      return undefined;
+    }
+    if (stopped) {
+      // The dev server closed while the panel was starting.
+      await panel.close();
+      return undefined;
+    }
+    running = panel;
+    // R2.1: the app URL exactly as Vite resolved it, base path and trailing slash included.
+    session = announce(root, appUrl, panel.url, { logger, socketPath: options.socketPath });
+    return panel;
+  };
+
+  let stopping: Promise<void> | undefined;
+  const stop = (): Promise<void> => {
+    stopping ??= (async () => {
+      stopped = true;
+      session?.close();
+      session = undefined;
+      const panel = await starting;
+      await panel?.close();
+    })();
+    return stopping;
+  };
+
+  httpServer.once("listening", () => {
+    // `start` logs every failure itself and never rejects.
+    if (starting === undefined) {
+      starting = start();
+      void starting.then((panel) => onPanel(panel?.url));
+    }
+  });
+  // A restart closes the old HTTP server without calling `server.close` (R3.7).
+  httpServer.once("close", () => void stop());
+
+  const printUrls = server.printUrls;
+  server.printUrls = () => {
+    printUrls.call(server);
+    const line = (panel: PanelServer | undefined) => {
+      if (panel !== undefined && !stopped) {
+        logger.info(`  ➜  Zeo panel: ${panel.url}`);
+      }
+    };
+    if (running !== undefined) {
+      line(running);
+    } else {
+      // Vite's CLI prints right after `listen()`, possibly before the panel has a port.
+      void starting?.then(line);
+    }
+  };
+
+  const close = server.close;
+  server.close = async () => {
+    const ending = stop();
+    try {
+      await close.call(server);
+    } finally {
+      await ending;
+    }
+  };
 }
 
 export function zeo(options?: ZeoPluginOptions): Plugin[] {
@@ -313,6 +494,11 @@ export function zeo(options?: ZeoPluginOptions): Plugin[] {
     shortcut: opts?.shortcut,
     screenshot: opts?.screenshot,
   };
+  /**
+   * The panel page's origin, once this server's panel runs; `undefined` when it does not. The
+   * client module waits for it, so the app bridge posts to the panel's origin only.
+   */
+  let panelOrigin: Promise<string | undefined> = Promise.resolve(undefined);
   let relayEnabled = false;
 
   const relay: Plugin = {
@@ -333,13 +519,22 @@ export function zeo(options?: ZeoPluginOptions): Plugin[] {
     resolveId(id) {
       return relayEnabled && id === CLIENT_URL ? CLIENT_ID : null;
     },
-    load(id) {
+    async load(id) {
       if (id !== CLIENT_ID) {
         return null;
       }
+      // Story 055's app bridge and story 054's overlay run only with a panel, told its origin.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const origin = await Promise.race([
+        panelOrigin,
+        new Promise<undefined>((resolve) => {
+          timer = setTimeout(() => resolve(undefined), PANEL_ORIGIN_WAIT_MS);
+        }),
+      ]).finally(() => clearTimeout(timer));
+      const start = { client: clientOptions, ...(origin && { panelOrigin: origin }) };
       return [
-        `import { mount } from ${JSON.stringify(clientEntry())};`,
-        `mount(${JSON.stringify(clientOptions)});`,
+        `import { start } from ${JSON.stringify(clientModule("entry"))};`,
+        `start(${JSON.stringify(start)});`,
       ].join("\n");
     },
     transformIndexHtml() {
@@ -360,6 +555,18 @@ export function zeo(options?: ZeoPluginOptions): Plugin[] {
             `hint=${logValue("zeo() is registered more than once; only the first copy relays picks")}`,
         );
         return;
+      }
+      // Story 055: the panel and the announce, from this relay so zeo() stays three plugins and
+      // a second copy starts nothing. Never in Vitest's mode (R2.6); `apply: "serve"` already
+      // keeps all of it out of `vite build`.
+      if (opts?.panel !== false && server.config.mode !== "test") {
+        let tell: (url: string | undefined) => void = () => {};
+        panelOrigin = new Promise((resolve) => {
+          tell = (url) => resolve(url === undefined ? undefined : new URL(url).origin);
+        });
+        wirePanel(server, { panelPort: opts?.panelPort, socketPath: opts?.socketPath }, tell);
+      } else {
+        panelOrigin = Promise.resolve(undefined);
       }
       if (!relayEnabled) {
         logger.warn(
