@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] — 2026-12-05
+
 ### Security
 
 - **A permission card shows what it approves.** The panel offered Allow and Always allow under the tool call's title alone, so an MCP call's parameters, or a command behind a short title, were approved unseen (Zeo security audit, 2026-12-05). The card now shows the call's kind and its raw input as plain text, in a scrollable block, before the buttons; an expanded tool entry shows the same block. The two fields (`tool_kind`, `raw_input`) are optional in the panel's schemas, so a message without them still parses.
