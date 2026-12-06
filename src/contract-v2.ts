@@ -144,10 +144,25 @@ export const helloDevServer = z.strictObject({
 });
 export type HelloDevServer = z.infer<typeof helloDevServer>;
 
-/** One open panel page. */
+/**
+ * The zeo-devtools version serving a panel page. Zeo sends a tool call's `tool_kind` and
+ * `raw_input`, and offers Allow always, only to a panel newer than 0.3.0 (patch 0063, audit
+ * 2026-12-05); a hello without it is read as 0.3.0, which decodes strictly and would drop them.
+ * Zeo puts no cap on it; this side caps what it sends like a request id.
+ */
+export const MAX_PANEL_VERSION_CHARS = MAX_ID_CHARS;
+const panelVersion = maxCodePoints(MAX_PANEL_VERSION_CHARS).refine((s) => s.length > 0, {
+  message: "is empty",
+});
+
+/** One open panel page; `panel_version` is optional because zeo-devtools 0.3.0 never sent it. */
 export const helloPanel = z.strictObject({
   ...helloEnvelope,
-  client: z.strictObject({ kind: z.literal("panel"), root }),
+  client: z.strictObject({
+    kind: z.literal("panel"),
+    root,
+    panel_version: panelVersion.optional(),
+  }),
 });
 export type HelloPanel = z.infer<typeof helloPanel>;
 
@@ -168,6 +183,19 @@ export type HelloExtension = z.infer<typeof helloExtension>;
 
 export const hello = z.union([helloDevServer, helloPanel, helloExtension]);
 export type Hello = z.infer<typeof hello>;
+
+/**
+ * The same panel hello without `panel_version`, when `hello` is a panel hello that carries one;
+ * otherwise `undefined` (nothing to fall back to). The field is optional on Zeo's side since patch
+ * 0063 of 2026-12-05; an older Zeo reads the panel client strictly and refuses the whole hello.
+ */
+export function withoutPanelVersion(hello: Hello): Hello | undefined {
+  const client = hello.client;
+  if (client.kind !== "panel" || client.panel_version === undefined) {
+    return undefined;
+  }
+  return { ...hello, client: { kind: "panel", root: client.root } };
+}
 
 /** Each identity's schema by its client `kind`; a `client` without one is an extension (G12). */
 const HELLO_BY_CLIENT_KIND = new Map<unknown, z.ZodType<Hello>>([

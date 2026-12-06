@@ -26,9 +26,15 @@
 //   - Sec-Fetch-Site: `same-site` (the app), `cross-site`, `none` and a missing header are refused;
 //   - order: a request wrong on Host AND Origin is refused for `host`;
 //   - Content-Type: a text/plain POST (a CORS "simple request") is refused.
+import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { createServer as createNetServer, type AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { readPackageVersion } from "../src/package-version.js";
 import { startPanelServer } from "../src/panel-server.js";
 import { captureLogs, keyValues, type Captured } from "./helpers/capture-logs.js";
 import { startFakeZeoV2, type FakeZeoV2 } from "./helpers/fake-zeo-v2.js";
@@ -380,5 +386,44 @@ describe("close (R3.7)", () => {
     await local.close();
     await conn.waitClosed(3000);
     await expect(sendTo(p, "GET", "/", good({ "Sec-Fetch-Site": "none" }, p))).rejects.toThrow();
+  });
+});
+
+// Zeo security audit, 2026-12-05 (patch 0063): the panel hello names the zeo-devtools serving the
+// page, so Zeo sends it a tool call's kind and parameters and offers Allow always.
+describe("the panel hello names this package's version", () => {
+  it("panel_version is package.json's version, beside kind and root only", async () => {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+      version: string;
+    };
+    // A server of its own: the shared one may be at its panel cap by now.
+    const p = await freePort();
+    const local = await start(p);
+    try {
+      const before = fake.conns.length;
+      const created = await sendTo(p, "POST", "/api/panels", goodPost({}, p), "{}");
+      expect(created.status).toBe(200);
+      const conn = await fake.waitForConn((c) => c.n >= before);
+      const hello = await conn.waitForLine((m) => m.kind === "hello");
+      expect(hello.client).toEqual({ kind: "panel", root: ROOT, panel_version: pkg.version });
+    } finally {
+      await local.close();
+    }
+  });
+
+  it("readPackageVersion: the safe side when package.json is missing or not a version", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "zeo-pkgver-"));
+    try {
+      const file = pathToFileURL(join(dir, "package.json"));
+      expect(readPackageVersion(file), "missing").toBeUndefined();
+      writeFileSync(file, JSON.stringify({ version: "<img src=x>" }));
+      expect(readPackageVersion(file), "not a version").toBeUndefined();
+      writeFileSync(file, "{");
+      expect(readPackageVersion(file), "not JSON").toBeUndefined();
+      writeFileSync(file, JSON.stringify({ version: "0.3.1" }));
+      expect(readPackageVersion(file)).toBe("0.3.1");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

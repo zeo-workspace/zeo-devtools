@@ -36,6 +36,7 @@
 import { Socket } from "node:net";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { withoutPanelVersion } from "../src/contract-v2.js";
 import { announce, openSession } from "../src/session.js";
 import { captureLogs, type Captured } from "./helpers/capture-logs.js";
 import { startFakeZeoV2, type FakeZeoV2, type Msg } from "./helpers/fake-zeo-v2.js";
@@ -473,5 +474,136 @@ describe("announce answers: welcome, then the project's state (R2.8)", () => {
     } finally {
       handle?.close?.();
     }
+  });
+});
+
+// Zeo security audit, 2026-12-05 (patch 0063): a panel hello names its zeo-devtools in
+// `panel_version`, and a Zeo older than the field refuses the whole hello. The session says it
+// again without the field, once, and is then a 0.3.0 panel to that Zeo.
+describe("panel_version and an older Zeo", () => {
+  const VERSIONED = {
+    v: 2,
+    kind: "hello",
+    id: "panel",
+    client: { kind: "panel", root: ROOT, panel_version: "0.4.0" },
+  };
+  const helloClient = (m: Msg | undefined) => (m?.client ?? {}) as Record<string, unknown>;
+
+  /** An older Zeo: a panel client with any field beyond kind and root is a bad first line. */
+  const olderZeo = () => {
+    fake!.autoWelcome = false;
+    fake!.onLine = (conn, msg) => {
+      if (msg.kind !== "hello") {
+        return;
+      }
+      if ("panel_version" in helloClient(msg)) {
+        conn.send({
+          v: 2,
+          kind: "error",
+          id: msg.id,
+          error: "bad_request",
+          message: "unknown field `panel_version`",
+          fatal: true,
+        });
+        conn.end();
+        return;
+      }
+      conn.send({ v: 2, kind: "welcome", id: msg.id, protocol: 2, zeo_version: "0.45.0" });
+    };
+  };
+
+  it("a Zeo that knows the field welcomes the versioned hello, on one connection", async () => {
+    const s = open(fake!.path, VERSIONED);
+    const conn = await fake!.waitForConn();
+    await until(() => s.state === "open", 3000, "state open");
+    expect(helloClient(conn.hello)).toEqual({ kind: "panel", root: ROOT, panel_version: "0.4.0" });
+    expect(fake!.conns).toHaveLength(1);
+    expect(logs!.events().filter((l) => l.includes("hello_downgraded"))).toHaveLength(0);
+  });
+
+  it("an older Zeo's refusal is answered by the same hello without panel_version, at once", async () => {
+    olderZeo();
+    const s = open(fake!.path, VERSIONED);
+    await until(() => s.state === "open", 3000, "open after the downgrade");
+    expect(fake!.conns).toHaveLength(2);
+    expect(helloClient(fake!.conns[0]!.hello)).toHaveProperty("panel_version", "0.4.0");
+    expect(helloClient(fake!.conns[1]!.hello)).toEqual({ kind: "panel", root: ROOT });
+    expect(s.state).toBe("open");
+    const lines = logs!.events();
+    expect(lines.filter((l) => l.includes("event=hello_downgraded"))).toHaveLength(1);
+    expect(lines.some((l) => l.includes("zeo_too_old"))).toBe(false);
+  });
+
+  it("the downgrade sticks: a reconnect says the hello without panel_version", async () => {
+    olderZeo();
+    const s = open(fake!.path, VERSIONED);
+    await until(() => s.state === "open", 3000, "open after the downgrade");
+    const n = fake!.conns.length;
+    await fake!.restart();
+    const again = await fake!.waitForConn((c) => c.n >= n, 5000);
+    await again.waitForLine((m) => m.kind === "hello", 3000);
+    expect(helloClient(again.hello)).toEqual({ kind: "panel", root: ROOT });
+  });
+
+  it("hostile: a Zeo refusing the plain hello too is zeo_too_old, after one retry only", async () => {
+    fake!.autoWelcome = false;
+    fake!.onLine = (conn, msg) => {
+      if (msg.kind === "hello") {
+        conn.send({
+          v: 2,
+          kind: "error",
+          id: msg.id,
+          error: "bad_request",
+          message: "no",
+          fatal: false,
+        });
+      }
+    };
+    const s = open(fake!.path, VERSIONED);
+    await until(() => (s.state as string) === "zeo_too_old", 3000, "zeo_too_old");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(fake!.conns, "one downgrade, then the 30 s schedule").toHaveLength(2);
+    expect(helloClient(fake!.conns[1]!.hello)).not.toHaveProperty("panel_version");
+  });
+
+  it("hostile: a hello without panel_version is never retried on a refusal", async () => {
+    olderZeo();
+    fake!.onLine = (conn, msg) => {
+      if (msg.kind === "hello") {
+        conn.send({
+          v: 2,
+          kind: "error",
+          id: msg.id,
+          error: "bad_request",
+          message: "no",
+          fatal: false,
+        });
+      }
+    };
+    const s = open();
+    await until(() => (s.state as string) === "zeo_too_old", 3000, "zeo_too_old");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(fake!.conns).toHaveLength(1);
+    expect(logs!.events().some((l) => l.includes("hello_downgraded"))).toBe(false);
+  });
+
+  it("withoutPanelVersion drops the field from a panel hello and leaves other hellos alone", () => {
+    expect(withoutPanelVersion(VERSIONED as never)).toEqual({
+      ...VERSIONED,
+      client: { kind: "panel", root: ROOT },
+    });
+    expect(withoutPanelVersion(HELLO as never)).toBeUndefined();
+    expect(
+      withoutPanelVersion({
+        v: 2,
+        kind: "hello",
+        client: {
+          kind: "dev_server",
+          root: ROOT,
+          app_url: "http://localhost:1",
+          panel_url: "http://localhost:2",
+        },
+      } as never),
+    ).toBeUndefined();
   });
 });

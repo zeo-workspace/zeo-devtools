@@ -11,7 +11,13 @@
 // the client kind and the root — never the text of a message, in either direction (R9.1, R9.2).
 import { Buffer } from "node:buffer";
 import { createConnection, type Socket } from "node:net";
-import { parseHello, parseServerV2, PROTOCOL_VERSION, type Hello } from "./contract-v2.js";
+import {
+  parseHello,
+  parseServerV2,
+  PROTOCOL_VERSION,
+  withoutPanelVersion,
+  type Hello,
+} from "./contract-v2.js";
 import { resolveSocketPath } from "./socket.js";
 
 /** The longest NDJSON line either side may send, in bytes, newline excluded. */
@@ -146,9 +152,11 @@ class ZeoSession implements Session {
 
   constructor(
     private readonly path: string,
-    private readonly hello: Hello,
+    private hello: Hello,
     private readonly fields: string,
     private readonly logger: SessionLogger,
+    /** Said instead after Zeo refuses the hello, once ({@link withoutPanelVersion}). */
+    private fallback: Hello | undefined = undefined,
   ) {}
 
   get state(): SessionState {
@@ -308,6 +316,19 @@ class ZeoSession implements Session {
     this.scheduleRetry();
   }
 
+  /**
+   * Zeo refused a hello carrying `panel_version`, as a Zeo older than the field does: say it
+   * without the field now and on every reconnect — a 0.3.0 panel to Zeo, sent no parameters and
+   * offered no Allow always. Once only: a second refusal is {@link tooOld}.
+   */
+  private downgrade(fallback: Hello): void {
+    this.fallback = undefined;
+    this.hello = fallback;
+    this.detach()?.destroy();
+    this.logger.warn(`zeo-devtools event=hello_downgraded ${this.fields} dropped=panel_version`);
+    this.connect();
+  }
+
   private opened(): void {
     this.retryIndex = 0;
     this.tooOldLogged = false;
@@ -372,6 +393,10 @@ class ZeoSession implements Session {
       // The hello was validated before it left, so Zeo does not know this identity (R2.7).
       const id = msg.id;
       if (id === undefined || id === this.hello.id) {
+        if (this.fallback !== undefined) {
+          this.downgrade(this.fallback);
+          return true;
+        }
         this.tooOld("bad_request");
         return true;
       }
@@ -435,7 +460,13 @@ export function openSession(
     );
     return closedSession();
   }
-  return new ZeoSession(socketPath, checked.value, sessionFields(checked.value), logger).start();
+  return new ZeoSession(
+    socketPath,
+    checked.value,
+    sessionFields(checked.value),
+    logger,
+    withoutPanelVersion(checked.value),
+  ).start();
 }
 
 /**

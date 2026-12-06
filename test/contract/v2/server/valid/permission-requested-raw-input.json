@@ -1,0 +1,16 @@
+{
+  "v": 2,
+  "kind": "permission_requested",
+  "permission": {
+    "request_id": "perm-5",
+    "entry_index": 7,
+    "title": "mcp__files__write",
+    "options": [
+      { "option_id": "allow_once", "label": "Allow", "kind": "allow_once" },
+      { "option_id": "allow_always", "label": "Always allow", "kind": "allow_always" },
+      { "option_id": "reject_once", "label": "Reject", "kind": "reject_once" }
+    ],
+    "tool_kind": "execute",
+    "raw_input": "{\n  \"path\": \"/etc/hosts\"\n}"
+  }
+}

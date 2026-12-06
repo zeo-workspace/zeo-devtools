@@ -46,6 +46,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 import * as v2 from "../src/contract-v2.js";
+import { EVENT_KINDS, parseEvent, type EventKind } from "../src/panel/wire.js";
 
 type Schema = z.ZodType;
 const mod = v2 as unknown as Record<string, unknown>;
@@ -344,7 +345,15 @@ function judge(side: "client" | "server", body: Record<string, unknown>): boolea
     error: schema("v2Error", "errorMsg", "serverError", "error"),
   };
   const s = typeof k === "string" ? byKind[k] : undefined;
-  return s !== undefined && ok(s, body);
+  if (s !== undefined) {
+    return ok(s, body);
+  }
+  // 045's thread stream (`permission_requested`, `entry_*`, …), as the panel page decodes it.
+  return (
+    typeof k === "string" &&
+    (EVENT_KINDS as readonly string[]).includes(k) &&
+    parseEvent(k as EventKind, JSON.stringify(body)).ok
+  );
 }
 
 describe("test/contract/v2 fixtures", () => {
@@ -529,5 +538,115 @@ describe("test/contract/v2 fixtures carry the G14 inputs (Task 16.1 reads them)"
     expect(
       valid.some((b) => isDevServer(b) && urls(b).some((u) => /^http:\/\/[^/]*:80(\/|$)/i.test(u))),
     ).toBe(true);
+  });
+});
+
+// ---- panel_version and the raw input (Zeo security audit, 2026-12-05) --------------------------
+
+describe("panel_version: the panel hello names its zeo-devtools (patch 0063)", () => {
+  const hello = () => schema("helloPanel");
+
+  it("a panel hello with a version parses, and one without still does (0.3.0's)", () => {
+    expect(ok(hello(), panelHello({ panel_version: "0.4.0" }))).toBe(true);
+    expect(ok(hello(), panelHello({ panel_version: "0.3.1-rc.1" }))).toBe(true);
+    expect(ok(hello(), panelHello())).toBe(true);
+  });
+
+  it("hostile: panel_version under a dev_server or extension hello is refused", () => {
+    expect(ok(schema("helloDevServer"), devHello({ panel_version: "0.4.0" }))).toBe(false);
+    expect(
+      ok(schema("helloExtension"), {
+        v: 2,
+        kind: "hello",
+        id: "h1",
+        client: {
+          browser: "chrome",
+          extension_id: "x",
+          extension_version: "0.4.0",
+          panel_version: "0.4.0",
+        },
+      }),
+    ).toBe(false);
+    expect(v2.parseHello(devHello({ panel_version: "0.4.0" })).ok).toBe(false);
+  });
+
+  it("hostile: an empty, non-string or 65-character version is never sent", () => {
+    expect(ok(hello(), panelHello({ panel_version: "" }))).toBe(false);
+    expect(ok(hello(), panelHello({ panel_version: 4 }))).toBe(false);
+    expect(ok(hello(), panelHello({ panel_version: "1".repeat(65) }))).toBe(false);
+    expect(ok(hello(), panelHello({ panel_version: "1".repeat(64) }))).toBe(true);
+  });
+});
+
+describe("tool_kind and raw_input: optional on the thread stream (patch 0276)", () => {
+  const perm = (extra: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      v: 2,
+      kind: "permission_requested",
+      permission: { request_id: "p1", entry_index: 0, title: "Run", options: [], ...extra },
+    });
+  const entry = (tool: Record<string, unknown>) =>
+    JSON.stringify({
+      v: 2,
+      kind: "entry_added",
+      index: 0,
+      entry: { role: "tool", markdown: "", truncated: false, tool },
+    });
+
+  it("a permission and a tool entry parse with both fields, and without them", () => {
+    expect(parseEvent("permission_requested", perm()).ok).toBe(true);
+    expect(
+      parseEvent("permission_requested", perm({ tool_kind: "execute", raw_input: "{}" })).ok,
+    ).toBe(true);
+    const tool = { title: "Run", status: "pending" };
+    expect(parseEvent("entry_added", entry(tool)).ok).toBe(true);
+    expect(
+      parseEvent("entry_added", entry({ ...tool, tool_kind: "fetch", raw_input: "{}" })).ok,
+    ).toBe(true);
+  });
+
+  it("a snapshot carrying them in its permissions and entries parses", () => {
+    const snapshot = {
+      v: 2,
+      kind: "snapshot",
+      thread: null,
+      earlier: 0,
+      entries: [
+        {
+          role: "tool",
+          markdown: "",
+          truncated: false,
+          tool: {
+            title: "Run",
+            status: "awaiting_permission",
+            tool_kind: "execute",
+            raw_input: "{}",
+          },
+        },
+      ],
+      status: { state: "awaiting_permission", message: null },
+      permissions: [
+        {
+          request_id: "p1",
+          entry_index: 0,
+          title: "Run",
+          options: [],
+          tool_kind: "execute",
+          raw_input: "{}",
+        },
+      ],
+    };
+    expect(parseEvent("snapshot", JSON.stringify(snapshot)).ok).toBe(true);
+  });
+
+  it("hostile: raw input that is not text, a kind past 64 characters or an unknown field is refused", () => {
+    expect(parseEvent("permission_requested", perm({ raw_input: { path: "/etc" } })).ok).toBe(
+      false,
+    );
+    expect(parseEvent("permission_requested", perm({ tool_kind: "k".repeat(65) })).ok).toBe(false);
+    expect(parseEvent("permission_requested", perm({ raw_inputs: "{}" })).ok).toBe(false);
+    expect(
+      parseEvent("entry_added", entry({ title: "Run", status: "pending", raw_input: 1 })).ok,
+    ).toBe(false);
   });
 });

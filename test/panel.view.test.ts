@@ -149,6 +149,94 @@ describe("permissions (R6.5)", () => {
   });
 });
 
+// Zeo security audit, 2026-12-05 (patches 0276 and 0063): an approval shows what it approves.
+describe("a permission card shows the call's kind and parameters", () => {
+  const RAW =
+    '{\n  "path": "/etc/hosts",\n  "note": "<img src=x onerror=\\"window.__pwned = 3\\">"\n}';
+  const options = [
+    { option_id: "allow", label: "Allow once", kind: "allow_once" },
+    { option_id: "always", label: "Always allow", kind: "allow_always" },
+    { option_id: "reject", label: "Reject", kind: "reject_once" },
+  ];
+  const perm = (extra: Record<string, unknown>, opts = options) => ({
+    v: 2,
+    kind: "permission_requested",
+    permission: {
+      request_id: "r1",
+      entry_index: 0,
+      title: "mcp__files__write",
+      options: opts,
+      ...extra,
+    },
+  });
+
+  it("kind and parameters come before the buttons, as text, in a scrollable block", async () => {
+    await h.emit(snapshot(BOUND, [entry("tool", "")]));
+    await h.emit(perm({ tool_kind: "execute", raw_input: RAW }));
+    const card = h.root.querySelector(".perm") as HTMLElement;
+    expect(card, "the card is drawn").not.toBeNull();
+    const block = card.querySelector("pre.raw-input") as HTMLElement;
+    expect(block, "a parameters block").not.toBeNull();
+    expect(block.textContent).toBe(RAW);
+    expect(block.getAttribute("aria-label")).toBe("Parameters of this request");
+    expect(card.querySelector(".perm-kind")?.textContent).toBe("Kind: execute");
+    const row = card.querySelector(".perm-options") as HTMLElement;
+    expect(block.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("hostile: an HTML payload in the parameters stays text — no element, no handler", async () => {
+    await h.emit(snapshot(BOUND, [entry("tool", "")]));
+    await h.emit(perm({ tool_kind: "<b>execute</b>", raw_input: RAW }));
+    const card = h.root.querySelector(".perm") as HTMLElement;
+    expect(card.querySelector("img")).toBeNull();
+    expect(card.querySelector("b")).toBeNull();
+    expect(card.querySelector(".perm-kind")?.textContent).toBe("Kind: <b>execute</b>");
+    for (const node of card.querySelectorAll("*")) {
+      for (const attr of node.getAttributeNames()) {
+        expect(attr.startsWith("on"), `${node.tagName} ${attr}`).toBe(false);
+      }
+    }
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+  });
+
+  it("Always allow is drawn when Zeo offers it", async () => {
+    await h.emit(snapshot(BOUND, [entry("tool", "")]));
+    await h.emit(perm({ tool_kind: "execute", raw_input: "{}" }));
+    expect(button(/always allow/i), "offered").toBeDefined();
+  });
+
+  it("a blind session (no fields, no allow_always from Zeo) draws no block and no Always allow", async () => {
+    await h.emit(snapshot(BOUND, [entry("tool", "")]));
+    await h.emit(
+      perm(
+        {},
+        options.filter((o) => o.kind !== "allow_always"),
+      ),
+    );
+    const card = h.root.querySelector(".perm") as HTMLElement;
+    expect(card, "the card is drawn: absent fields stay valid").not.toBeNull();
+    expect(card.querySelector("pre.raw-input")).toBeNull();
+    expect(card.querySelector(".perm-kind")).toBeNull();
+    expect(button(/always allow/i)).toBeUndefined();
+    expect(button(/allow once/i)).toBeDefined();
+  });
+
+  it("an expanded tool entry shows its parameters above its output", async () => {
+    const tool = {
+      role: "tool",
+      markdown: "",
+      truncated: false,
+      tool: { title: "Write", status: "completed", tool_kind: "edit", raw_input: RAW },
+    };
+    await h.emit(snapshot(BOUND, [tool]));
+    const details = h.root.querySelector("details.tool") as HTMLElement;
+    expect(details, "a tool with parameters expands, even with no output").not.toBeNull();
+    const block = details.querySelector("pre.raw-input") as HTMLElement;
+    expect(block.textContent).toBe(RAW);
+    expect(details.querySelector("img")).toBeNull();
+  });
+});
+
 describe("model output is rendered safely (R6.6)", () => {
   const hostile = [
     "Before <script>window.__pwned = 1</script> after",

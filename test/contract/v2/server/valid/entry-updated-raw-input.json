@@ -1,0 +1,16 @@
+{
+  "v": 2,
+  "kind": "entry_updated",
+  "index": 7,
+  "entry": {
+    "role": "tool",
+    "markdown": "",
+    "truncated": false,
+    "tool": {
+      "title": "mcp__files__write",
+      "status": "awaiting_permission",
+      "tool_kind": "execute",
+      "raw_input": "{\n  \"path\": \"/etc/hosts\"\n}"
+    }
+  }
+}

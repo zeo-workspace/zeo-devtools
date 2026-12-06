@@ -17,7 +17,8 @@
 // 8 MiB of UTF-8 JSON. Every response carries the CSP, `X-Frame-Options: DENY`, `nosniff` and
 // `no-referrer` headers (R3.4).
 //
-// Panels: `POST /api/panels` opens a Zeo session (`hello { client: { kind: "panel", root } }`)
+// Panels: `POST /api/panels` opens a Zeo session (`hello { client: { kind: "panel", root,
+// panel_version } }`)
 // and answers its random id. `GET /api/events?panel=<id>` is that panel's Server-Sent Events
 // stream: `event: connection` with the session state once on connect and on every change, a `:`
 // heartbeat every 15 s (GOTCHA G4). When the stream closes, the panel's Zeo session is closed and
@@ -54,6 +55,7 @@ import {
   type SessionLogger,
   type SessionState,
 } from "./session.js";
+import { PACKAGE_VERSION } from "./package-version.js";
 import { resolveSocketPath } from "./socket.js";
 
 /**
@@ -629,7 +631,13 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
       v: PROTOCOL_VERSION,
       kind: "hello",
       id: "panel",
-      client: { kind: "panel", root },
+      // The zeo-devtools serving this page: one newer than 0.3.0 is sent a tool call's kind and
+      // parameters and is offered Allow always (patch 0063). A Zeo older than the field refuses
+      // it; the session then says this hello without it, once (session.ts `downgrade`).
+      client:
+        PACKAGE_VERSION === undefined
+          ? { kind: "panel", root }
+          : { kind: "panel", root, panel_version: PACKAGE_VERSION },
     };
     const panel: Panel = {
       session: openSession(socketPath, hello, { logger }),

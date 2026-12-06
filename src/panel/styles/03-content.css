@@ -224,6 +224,26 @@
   overflow-wrap: anywhere;
 }
 
+.perm-kind {
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+/* A tool call's parameters, in a permission card and an expanded tool entry. */
+.raw-input {
+  max-height: 240px;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  overflow: auto;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--code);
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .perm-options {
   display: flex;
   flex-wrap: wrap;

@@ -1,0 +1,12 @@
+{
+  "$expect": "bad_request",
+  "v": 2,
+  "kind": "entry_added",
+  "index": 0,
+  "entry": {
+    "role": "tool",
+    "markdown": "",
+    "truncated": false,
+    "tool": { "title": "Run", "status": "pending", "tool_kind": 3 }
+  }
+}

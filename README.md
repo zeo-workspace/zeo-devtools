@@ -279,7 +279,12 @@ extension it loads.
 - **Unbound** (no thread yet): **New thread**, and the project's devtools threads, newest first.
   Pick one or create one.
 - **Bound**: the thread's transcript, its status and a composer. Enter sends, Shift+Enter adds a
-  line. **Stop** cancels the agent's turn. A permission request shows its options as buttons.
+  line. **Stop** cancels the agent's turn. A permission request shows the call's kind and its
+  parameters as plain text, in a scrollable block, before its options as buttons; an expanded
+  tool entry shows the same block. Zeo sends them, and offers **Always allow**, only to a panel
+  newer than 0.3.0: the panel names its version when it connects. A Zeo too old to know that
+  field refuses it; the panel then connects without it (one `event=hello_downgraded` line), and
+  is shown no parameters and offered no Always allow.
 - A panel opened by `devtools: open in browser` arrives bound to its new thread
   (`#thread=<id>` in the URL); the page keeps that binding for the tab's lifetime.
 - The divider between the chat and the app is draggable, and works from the keyboard: arrow keys
@@ -395,6 +400,10 @@ third-party code it loads, are treated as untrusted. The rules:
   devtools threads of the panel's own project. Any other thread, including your editor threads,
   is answered as `not_found`, whether or not it exists. While the project is closed in Zeo,
   every request is answered `project_closed`.
+- **An approval shows what it approves.** A permission card shows the tool call's kind and raw
+  input before its buttons, as text: nothing in the parameters renders as HTML, a link or
+  Markdown. A panel Zeo sends no parameters to (an older Zeo, or zeo-devtools 0.3.0) is not
+  offered Always allow, and Zeo refuses that answer from it.
 - **Logs carry no content.** Panel and session lines are `key=value` and name the project root.
   They never carry message text, header values or panel ids.
 

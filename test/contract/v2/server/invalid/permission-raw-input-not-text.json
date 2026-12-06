@@ -1,0 +1,12 @@
+{
+  "$expect": "bad_request",
+  "v": 2,
+  "kind": "permission_requested",
+  "permission": {
+    "request_id": "perm-6",
+    "entry_index": 0,
+    "title": "Run",
+    "options": [],
+    "raw_input": { "path": "/etc/hosts" }
+  }
+}

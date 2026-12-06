@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **A permission card shows what it approves.** The panel offered Allow and Always allow under the tool call's title alone, so an MCP call's parameters, or a command behind a short title, were approved unseen (Zeo security audit, 2026-12-05). The card now shows the call's kind and its raw input as plain text, in a scrollable block, before the buttons; an expanded tool entry shows the same block. The two fields (`tool_kind`, `raw_input`) are optional in the panel's schemas, so a message without them still parses.
+- **The panel names its version to Zeo.** Its hello carries `panel_version` (this package's version), and Zeo sends the two fields, and offers Always allow, only to a panel newer than 0.3.0 — 0.3.0 decodes strictly and would drop a message carrying them. It needs a Zeo with patch 0063 of 2026-12-05. An older Zeo refuses the unknown field; the panel then says its hello once more without it (one `event=hello_downgraded` WARN line) and runs as a 0.3.0 panel: no parameters, no Always allow.
+
 ## [0.3.0] — 2026-12-02
 
 The devtools panel: the running app beside a chat with Zeo's agent, on devtools threads of its own, with modes to select an element of the app. It needs a Zeo built with USE `devtools-panel`. Chromium (Chrome included) is now the only supported browser.

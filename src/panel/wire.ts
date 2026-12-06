@@ -35,6 +35,16 @@ export type Status = z.infer<typeof status>;
 
 // `markdown` is not capped: Zeo truncates past its own limit and appends a note, and the panel
 // server's frame cap bounds the line anyway.
+//
+// A tool call's kind (`execute`, `fetch`, ...) and its raw input as pretty JSON (patch 0276), which
+// Zeo cuts at 8 KiB and marks "… (truncated by Zeo)" — not capped here, as `markdown` is not. Zeo
+// sends them only to a panel whose hello names a zeo-devtools newer than 0.3.0 (`panel_version`,
+// patch 0063): 0.3.0 decodes strictly and would drop the whole message. The view shows both before
+// a permission's buttons (Zeo security audit, 2026-12-05). The kind is a plain string, so a kind
+// newer than ACP's list today does not drop the message.
+const toolKind = z.string().max(64).optional();
+const rawInput = z.string().optional();
+
 const entry = z.strictObject({
   role: z.enum(["user", "assistant", "tool", "question", "compaction"]),
   markdown: z.string(),
@@ -50,6 +60,8 @@ const entry = z.strictObject({
         "canceled",
         "awaiting_permission",
       ]),
+      tool_kind: toolKind,
+      raw_input: rawInput,
     })
     .optional(),
 });
@@ -66,6 +78,8 @@ const permission = z.strictObject({
       kind: z.enum(["allow_once", "allow_always", "reject_once", "reject_always"]),
     }),
   ),
+  tool_kind: toolKind,
+  raw_input: rawInput,
 });
 export type Permission = z.infer<typeof permission>;
 

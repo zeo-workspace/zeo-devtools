@@ -1,0 +1,10 @@
+{
+  "v": 2,
+  "kind": "hello",
+  "id": "h1",
+  "client": {
+    "kind": "panel",
+    "root": "/home/dev/app",
+    "panel_version": "0.4.0"
+  }
+}
