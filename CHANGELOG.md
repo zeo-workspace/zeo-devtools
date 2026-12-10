@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] — 2026-12-10
+
+Development dependencies only: nothing in the published package changes, and neither dependency below reaches a project that installs it.
+
+### Security
+
+- **minimatch 11.0.10** ([GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w), low): 11.0.6–11.0.9 let a `__proto__` pattern key bypass the cache-key weighting of the shared matcher cache. It arrives through `eslint` and `typescript-eslint`.
+- **css-what 8.1.0** ([GHSA-2xp8-p559-r942](https://github.com/advisories/GHSA-2xp8-p559-r942), [GHSA-9j36-46c5-8qff](https://github.com/advisories/GHSA-9j36-46c5-8qff), [GHSA-4x64-245j-54h4](https://github.com/advisories/GHSA-4x64-245j-54h4), published 2026-12-10): 7.0.0 exhausts the call stack on deeply nested selectors, when parsing and when serialising, and re-emits raw CSS delimiters. It arrives through `astro` → `svgo`, which declares `^7.0.0` with no 7.x fix, so the fixed major is forced by `overrides`; `svgo` was exercised against it directly and the e2e suite covers the Astro dev path. The override goes once `svgo` accepts 8.
+
 ## [0.3.1] — 2026-12-05
 
 ### Security
