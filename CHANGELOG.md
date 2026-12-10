@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] — 2026-12-10
+
+No change to the package's own code. Its one runtime dependency that moved, `@babel/parser`, now requires 8.1.6 or later; the rest are development dependencies.
+
+### Changed
+
+- Every development dependency at its newest compatible release, the seven-day release cooldown waived by the operator: astro 7.5.0 (still pinned exactly), vite 8.4.2, vitest 5.1.2, `@playwright/test` 1.66.0, typescript-eslint 8.75.0, eslint 10.16.0, prettier 3.10.2, globals 17.15.0, `@types/node` 26.6.12, `@vitejs/plugin-react` 6.3.1, `@axe-core/playwright` 4.14.1. TypeScript stays at 6.0.3, which typescript-eslint still requires. The css-what 8.1.0 override from 0.3.2 stays.
+
 ## [0.3.2] — 2026-12-10
 
 Development dependencies only: nothing in the published package changes, and neither dependency below reaches a project that installs it.
