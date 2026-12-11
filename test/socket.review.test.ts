@@ -47,4 +47,35 @@ describe("socket client review regressions", () => {
       path: "/run/user/1000/zeo/devtools.sock",
     });
   });
+
+  // macOS has no XDG_RUNTIME_DIR: Zeo's bridge (patch 0052) listens under $TMPDIR there.
+  it("looks under TMPDIR on macOS and under XDG_RUNTIME_DIR elsewhere", () => {
+    const env = { TMPDIR: "/var/folders/ab/T/", XDG_RUNTIME_DIR: "/run/user/501" };
+    expect(resolveSocketPath(undefined, env, "darwin")).toEqual({
+      ok: true,
+      path: "/var/folders/ab/T/zeo/devtools.sock",
+    });
+    expect(resolveSocketPath(undefined, env, "linux")).toEqual({
+      ok: true,
+      path: "/run/user/501/zeo/devtools.sock",
+    });
+    expect(resolveSocketPath(undefined, { XDG_RUNTIME_DIR: "/run/user/501" }, "darwin")).toEqual({
+      ok: false,
+      message: "TMPDIR is not set, so Zeo's socket cannot be found",
+    });
+  });
+
+  it("refuses a socket path past macOS's shorter sun_path before connecting", async () => {
+    // 104 bytes: within Linux's 107, past macOS's 103.
+    const path = `/${"a".repeat(103)}`;
+    expect(await sendToZeo(path, request, 1_000, "darwin")).toMatchObject({
+      ok: false,
+      error: "bad_request",
+      message: expect.stringContaining("longer than 103 bytes"),
+    });
+    expect(await sendToZeo(path, request, 1_000, "linux")).toMatchObject({
+      ok: false,
+      error: "unreachable",
+    });
+  });
 });

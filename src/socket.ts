@@ -8,6 +8,8 @@ import { devtoolsResult, type DevtoolsResult, type SelectionToZeo } from "./cont
 
 /** Linux `sun_path` holds 108 bytes including the terminating NUL. */
 export const SUN_PATH_MAX_BYTES = 107;
+/** macOS `sun_path` holds 104 bytes; the same limit Zeo's bridge enforces there (patch 0052). */
+export const SUN_PATH_MAX_BYTES_DARWIN = 103;
 const RESPONSE_MAX_BYTES = 64 * 1024;
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -19,13 +21,26 @@ const failure = (error: "unreachable" | "timeout" | "bad_request", message: stri
   ({ v: 1, ok: false, error, message }) as const satisfies DevtoolsResult;
 
 /**
+ * The variable naming the per-user directory Zeo's bridge lives under. macOS has no
+ * `XDG_RUNTIME_DIR`; Zeo uses `$TMPDIR` there, launchd's per-user 0700 directory (patch 0052).
+ */
+export function runtimeDirVar(platform: NodeJS.Platform): "TMPDIR" | "XDG_RUNTIME_DIR" {
+  return platform === "darwin" ? "TMPDIR" : "XDG_RUNTIME_DIR";
+}
+
+export function sunPathMaxBytes(platform: NodeJS.Platform): number {
+  return platform === "darwin" ? SUN_PATH_MAX_BYTES_DARWIN : SUN_PATH_MAX_BYTES;
+}
+
+/**
  * Where Zeo listens: the explicit option, else `$ZEO_DEVTOOLS_SOCKET`, else
- * `$XDG_RUNTIME_DIR/zeo/devtools.sock`. A missing or relative runtime dir is an error naming
- * it, never a guess.
+ * `$XDG_RUNTIME_DIR/zeo/devtools.sock` (`$TMPDIR/zeo/devtools.sock` on macOS). A missing or
+ * relative runtime dir is an error naming it, never a guess.
  */
 export function resolveSocketPath(
   explicit: string | undefined,
   env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
 ): { ok: true; path: string } | { ok: false; message: string } {
   const chosen = explicit ?? env.ZEO_DEVTOOLS_SOCKET;
   if (chosen !== undefined && chosen !== "") {
@@ -33,14 +48,15 @@ export function resolveSocketPath(
       ? { ok: true, path: chosen }
       : { ok: false, message: `Zeo's socket path must be absolute: ${chosen}` };
   }
-  const runtime = env.XDG_RUNTIME_DIR;
+  const variable = runtimeDirVar(platform);
+  const runtime = env[variable];
   if (runtime === undefined || runtime === "") {
-    return { ok: false, message: "XDG_RUNTIME_DIR is not set, so Zeo's socket cannot be found" };
+    return { ok: false, message: `${variable} is not set, so Zeo's socket cannot be found` };
   }
   if (!isAbsolute(runtime)) {
     return {
       ok: false,
-      message: `XDG_RUNTIME_DIR is relative (${runtime}), so Zeo's socket cannot be found`,
+      message: `${variable} is relative (${runtime}), so Zeo's socket cannot be found`,
     };
   }
   return { ok: true, path: join(runtime, "zeo", "devtools.sock") };
@@ -50,13 +66,12 @@ export function sendToZeo(
   socketPath: string,
   req: SelectionToZeo,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  platform: NodeJS.Platform = process.platform,
 ): Promise<DevtoolsResult> {
-  if (Buffer.byteLength(socketPath) > SUN_PATH_MAX_BYTES) {
+  const maxBytes = sunPathMaxBytes(platform);
+  if (Buffer.byteLength(socketPath) > maxBytes) {
     return Promise.resolve(
-      failure(
-        "bad_request",
-        `Zeo's socket path is longer than ${SUN_PATH_MAX_BYTES} bytes: ${socketPath}`,
-      ),
+      failure("bad_request", `Zeo's socket path is longer than ${maxBytes} bytes: ${socketPath}`),
     );
   }
   return new Promise((resolve) => {
