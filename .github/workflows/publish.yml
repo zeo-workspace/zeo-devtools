@@ -25,7 +25,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
       # A GitHub App token, not GITHUB_TOKEN: GitHub holds every workflow run on a PR
@@ -71,7 +71,7 @@ jobs:
       # the provenance attestation.
       id-token: write
     steps:
-      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -81,7 +81,7 @@ jobs:
       # _authToken=${NODE_AUTH_TOKEN} placeholder makes npm skip the OIDC
       # trusted-publishing exchange, and the upload fails with E404 although the
       # provenance is signed (0.3.0, 2026-12-02; claude-agent-tui hit it first).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "24"
       # Trusted publishing needs npm >= 11.5.1 (and Node >= 22.14.0, which Node 24
