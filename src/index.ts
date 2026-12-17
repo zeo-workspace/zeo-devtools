@@ -29,6 +29,7 @@ import { startPanelServer, type PanelServer } from "./panel-server.js";
 import { announce, logValue, type Session, type SessionLogger } from "./session.js";
 import { resolveSocketPath, sendToZeo } from "./socket.js";
 import { DEFAULT_EXCLUDE, tagModule } from "./tagger.js";
+import { ownOriginCors, relayWsAllowed } from "./ws-guard.js";
 
 const optionsSchema = z
   .strictObject({
@@ -44,6 +45,12 @@ const optionsSchema = z
     panelPort: z.number().int().min(1024).max(65535).optional(),
     /** Default `true`: serve the devtools panel and announce the dev server to Zeo (R2.1). */
     panel: z.boolean().optional(),
+    /**
+     * Default `false`: the relay stays off while a Vite setting lets other pages or machines
+     * onto the HMR socket (`legacy.skipWebSocketTokenCheck`, `server.allowedHosts: true`, a
+     * non-loopback host, CORS for every origin). `true` relays anyway, with a warning.
+     */
+    relayUnsafe: z.boolean().optional(),
   })
   .optional();
 
@@ -500,14 +507,21 @@ export function zeo(options?: ZeoPluginOptions): Plugin[] {
    */
   let panelOrigin: Promise<string | undefined> = Promise.resolve(undefined);
   let relayEnabled = false;
+  /** The dev server, once configured: the CORS check reads its printed URLs. */
+  let devServer: ViteDevServer | undefined;
+  const ownOriginOnly = ownOriginCors(() => devServer);
 
   const relay: Plugin = {
     name: RELAY,
     apply: "serve",
-    config() {
+    config(userConfig) {
       // The picker is injected by this plugin, so Vite's startup scan cannot see that it
       // imports zod; without this the first page load triggers a re-optimisation and a reload.
-      return { optimizeDeps: { include: ["zod"] } };
+      const cors =
+        userConfig.server?.cors === undefined
+          ? { server: { cors: { origin: ownOriginOnly } } }
+          : {};
+      return { optimizeDeps: { include: ["zod"] }, ...cors };
     },
     configResolved(config) {
       relayEnabled = viteAtLeast(viteVersion, VITE_MIN);
@@ -544,6 +558,7 @@ export function zeo(options?: ZeoPluginOptions): Plugin[] {
       return [{ tag: "script", attrs: { type: "module", src: CLIENT_URL }, injectTo: "head" }];
     },
     configureServer(server) {
+      devServer = server;
       const logger = server.config.logger;
       // zeo() listed twice (e.g. story 033's zeo() kept next to zeoAstro()): only the first
       // relay listens, or every pick would reach Zeo once per copy and the extra answer could
@@ -578,6 +593,10 @@ export function zeo(options?: ZeoPluginOptions): Plugin[] {
         logger.warn(
           "zeo-devtools event=disabled reason=ws_off hint=the picker needs Vite's HMR socket",
         );
+        return;
+      }
+      // Audit §6.61 finding 8: the relay inherits the HMR socket's checks.
+      if (!relayWsAllowed(server.config, opts?.relayUnsafe === true, logger)) {
         return;
       }
       const root = server.config.root;

@@ -75,14 +75,15 @@ element is tagged, and the dev server warns with
 All are optional, for `zeo()` and `zeoAstro()` alike. Invalid options throw at config load, in
 `dev` and `build` alike.
 
-| Option       | Type       | Default                                                                                  | Meaning                                                                                                                                                                                                                                           |
-| ------------ | ---------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `socketPath` | `string`   | `$ZEO_DEVTOOLS_SOCKET`, else `$XDG_RUNTIME_DIR/zeo/devtools.sock` (`$TMPDIR/…` on macOS) | Zeo's socket. It must be an absolute path.                                                                                                                                                                                                        |
-| `shortcut`   | `string`   | `"Alt+Shift+Z"`                                                                          | Toggles the picker. Modifiers are `Alt`, `Shift`, `Ctrl` (or `Control`) and `Meta` (or `Cmd`), and the last part is the key. Modifiers must match exactly. A letter matches the physical key, so the shortcut is the same on any keyboard layout. |
-| `exclude`    | `string[]` | `[]`                                                                                     | More intrinsic tag names never to tag, added to the built-in react-three-fiber list (`mesh`, `group`, …), whose elements cannot take unknown props.                                                                                               |
-| `screenshot` | `boolean`  | `true`                                                                                   | With `false`, the page never asks to share the screen and selections go without an image.                                                                                                                                                         |
-| `panelPort`  | `number`   | a free port                                                                              | The [devtools panel](#devtools-panel)'s port, 1024–65535, on the app's own host. If it is taken, the panel does not start and the dev server says so; it never moves to another port on its own.                                                  |
-| `panel`      | `boolean`  | `true`                                                                                   | With `false`, the dev server serves no panel and does not announce itself to Zeo. The picker keeps working.                                                                                                                                       |
+| Option        | Type       | Default                                                                                  | Meaning                                                                                                                                                                                                                                           |
+| ------------- | ---------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `socketPath`  | `string`   | `$ZEO_DEVTOOLS_SOCKET`, else `$XDG_RUNTIME_DIR/zeo/devtools.sock` (`$TMPDIR/…` on macOS) | Zeo's socket. It must be an absolute path.                                                                                                                                                                                                        |
+| `shortcut`    | `string`   | `"Alt+Shift+Z"`                                                                          | Toggles the picker. Modifiers are `Alt`, `Shift`, `Ctrl` (or `Control`) and `Meta` (or `Cmd`), and the last part is the key. Modifiers must match exactly. A letter matches the physical key, so the shortcut is the same on any keyboard layout. |
+| `exclude`     | `string[]` | `[]`                                                                                     | More intrinsic tag names never to tag, added to the built-in react-three-fiber list (`mesh`, `group`, …), whose elements cannot take unknown props.                                                                                               |
+| `screenshot`  | `boolean`  | `true`                                                                                   | With `false`, the page never asks to share the screen and selections go without an image.                                                                                                                                                         |
+| `panelPort`   | `number`   | a free port                                                                              | The [devtools panel](#devtools-panel)'s port, 1024–65535, on the app's own host. If it is taken, the panel does not start and the dev server says so; it never moves to another port on its own.                                                  |
+| `panel`       | `boolean`  | `true`                                                                                   | With `false`, the dev server serves no panel and does not announce itself to Zeo. The picker keeps working.                                                                                                                                       |
+| `relayUnsafe` | `boolean`  | `false`                                                                                  | With `true`, the picker relays even while a Vite setting lets other pages or machines onto the HMR socket (see [Security model](#security-model)), with a warning at start.                                                                       |
 
 The `ZEO_DEVTOOLS_SOCKET` environment variable overrides the default path without touching
 the config. It is read by the dev server, not by Zeo.
@@ -334,6 +335,19 @@ refused").
   Vite 6.0.9, that socket checks the Origin and needs a per-server token embedded in Vite's own
   client, so a website in another tab cannot open it. The E2E suite proves this with a page
   from a foreign origin, which reaches nothing.
+- **The relay stays off when Vite's socket checks are off.** With
+  `legacy.skipWebSocketTokenCheck: true`, `server.allowedHosts: true`, a `server.host` other than
+  loopback (`--host`, `0.0.0.0`, a LAN address), an HMR socket on a port of its own without a
+  loopback `server.ws.host` (`server.hmr` before Vite 8), or `server.cors` open to every origin,
+  another page or machine could reach the socket, so the relay is off and the dev server logs
+  `zeo-devtools event=disabled reason=insecure_ws settings=<which>`. `relayUnsafe: true` relays
+  anyway and logs a warning instead.
+- **Only the dev server's own origin can read it cross-origin.** Vite's default CORS lets every
+  `localhost` origin read `/@vite/client`, which carries the socket's token. When you have not set
+  `server.cors`, the plugin narrows it to the dev server's own origins. Another local app that
+  loads assets from this dev server then gets no CORS headers; the first such refusal logs
+  `zeo-devtools event=cors_refused origin=<origin>`. Set `server.cors` to the origins you trust to
+  allow them again.
 - **Scripts on the dev page can place mentions, but never send.** Any script the dev page
   loads, third-party code included, runs at the page's trust level and can call
   `import.meta.hot.send`. The most it can do is put mentions into the composer. Nothing reaches

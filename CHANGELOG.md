@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **The relay stays off when Vite's socket checks are off** (Zeo security audit §6.61, area 4, finding 8). The picker's relay rides Vite's HMR socket and inherits its checks, so with `legacy.skipWebSocketTokenCheck: true`, `server.allowedHosts: true`, a non-loopback `server.host`, an HMR socket on a separate port not bound to loopback, or `server.cors` open to every origin, any page or LAN peer could stage mentions in Zeo's composer. In those cases the relay is now off, and the dev server logs one `zeo-devtools event=disabled reason=insecure_ws settings=<which>` line. The new option `relayUnsafe: true` relays anyway, with a warning.
+- **Only the dev server's own origin reads it cross-origin** (finding 9). Vite's default CORS let any `localhost` origin read `/@vite/client` and the HMR token in it. When `server.cors` is not set, the plugin now allows only the dev server's own origins, and logs the first refused local origin once (`event=cors_refused`). An app on another local port that loads this dev server's assets needs `server.cors` set to its origin.
+
 ## [0.3.3] — 2026-12-10
 
 No change to the package's own code. Its one runtime dependency that moved, `@babel/parser`, now requires 8.1.6 or later; the rest are development dependencies.
