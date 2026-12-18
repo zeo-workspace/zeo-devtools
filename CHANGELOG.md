@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-18
+
+A security release for the picker's relay and the dev server's CORS, and the socket path on macOS. Two settings that worked before now turn the relay off or refuse an origin; each case logs one line naming it.
+
+### Added
+
+- **Zeo's socket is found on macOS.** With no `socketPath` and no `$ZEO_DEVTOOLS_SOCKET`, the default is `$TMPDIR/zeo/devtools.sock` on macOS, where Zeo's bridge listens (patch 0052) and there is no `XDG_RUNTIME_DIR`; the path limit there is 103 bytes. Linux is unchanged.
+
 ### Security
 
 - **The relay stays off when Vite's socket checks are off** (Zeo security audit §6.61, area 4, finding 8). The picker's relay rides Vite's HMR socket and inherits its checks, so with `legacy.skipWebSocketTokenCheck: true`, `server.allowedHosts: true`, a non-loopback `server.host`, an HMR socket on a separate port not bound to loopback, or `server.cors` open to every origin, any page or LAN peer could stage mentions in Zeo's composer. In those cases the relay is now off, and the dev server logs one `zeo-devtools event=disabled reason=insecure_ws settings=<which>` line. The new option `relayUnsafe: true` relays anyway, with a warning.
