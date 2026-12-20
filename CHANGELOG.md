@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] — 2026-12-20
+
+No change to the package's own code or to its dependency ranges.
+
+### Added
+
+- `SECURITY.md` in the repository: where to report a vulnerability, and what is guarded.
+
+### Changed
+
+- Development dependencies: astro 7.5.1 and `@astrojs/compiler-rs` 0.6.0 (both still pinned exactly), eslint 10.17.0. The lockfile also moves `@babel/parser` to 8.1.7, which the published range `^8.1.6` already accepted.
+- GitHub Actions at their newest pinned releases, release-please-action 5.0.2 among them.
+
 ## [0.4.0] — 2026-12-18
 
 A security release for the picker's relay and the dev server's CORS, and the socket path on macOS. Two settings that worked before now turn the relay off or refuse an origin; each case logs one line naming it.
